@@ -1,0 +1,63 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+
+# 旧的 QSS 样式文件（未使用）
+assets/qss/
+
+# 未使用图片
+ui/resources/other
+
+# 虚拟环境
+.venv/
+venv/
+ENV/
+env/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+
+# 日志
+logs/
+*.log
+debug_crash.log
+
+# 项目配置文件（包含本地路径）---- config.yaml该配置文件的相关参数已经上传，后续不需要再进行上传
+config.yaml
+config_1.yaml
+config.json
+
+# 输出目录
+convert_output/
+MusicTool_Exports/
+*.tmp
+
+# 测试
+tests/
+temp/
+
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 打包相关
+*.spec
+*.exe
+*.msi
+
+# 其他相关
+代码备份
