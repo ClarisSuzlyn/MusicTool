@@ -56,7 +56,7 @@ desktop.ini
 
 # 打包相关
 *.spec
-*.exe
+#*.exe
 *.msi
 
 # 其他相关
