@@ -36,7 +36,7 @@ logs/
 debug_crash.log
 
 # 项目配置文件（包含本地路径）---- config.yaml该配置文件的相关参数已经上传，后续不需要再进行上传
-config.yaml
+#config.yaml
 config_1.yaml
 config.json
 

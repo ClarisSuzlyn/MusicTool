@@ -1,0 +1,138 @@
+kugou_exe_path: null
+split_file_limit: 300
+last_source_music_dir: null
+last_decode_output_dir: null
+general_trans_output_dir: null
+classify:
+  model: small
+  device: auto
+language:
+  main_langs:
+  - zh
+  - ja
+  - ko
+  - en
+  blacklist_langs:
+  - km
+  - sn
+  - jw
+  - si
+  - br
+  - nn
+  other_langs:
+  - vi
+  - fr
+  - la
+  - es
+  - ru
+whitelist:
+  mode: exact_first
+  exact_songs:
+  - 义勇军进行曲
+  - 光荣啊中国共青团
+  - 我们是共产主义接班人
+  - 国际歌
+  - 中国人民解放军军歌
+  - 三大纪律八项注意
+  - 强军战歌
+  - 我们从古田再出发
+  - 我是一个兵
+  - 人民海军向前进
+  - 我爱祖国的蓝天
+  - 第二炮兵进行曲
+  - 武警之歌
+  - 抗日军政大学校歌
+  - 东方红
+  - 没有共产党就没有新中国
+  - 八月桂花遍地开
+  - 大刀进行曲
+  - 游击队歌
+  - 保卫黄河
+  - 团结就是力量
+  - 延安颂
+  - 南泥湾
+  - 歌唱二小放牛郎
+  - 中国人民志愿军战歌
+  - 英雄赞歌
+  - 我的祖国
+  - 歌唱祖国
+  - 我和我的祖国
+  - 我爱你中国
+  - 今天是你的生日中国
+  - 长江之歌
+  - 长城长
+  - 爱我中华
+  - 我的中国心
+  - 春天的故事
+  - 走进新时代
+  - 唱支山歌给党听
+  - 江山
+  - 不忘初心
+  - 万疆
+  - 为了谁
+  - 小白杨
+  - 十五的月亮
+  - 咱当兵的人
+  fuzzy_keywords:
+  - 国歌
+  - 义勇军
+  - 解放军
+  - 军歌
+  - 强军
+  - 武警
+  - 志愿军
+  - 八路军
+  - 新四军
+  - 红军
+  - 长征
+  - 抗战
+  - 抗美援朝
+  - 少先队
+  - 共青团
+  - 团歌
+  - 队歌
+  - 红歌
+  - 祖国
+  - 建党
+  - 人民军队
+  - 古田
+  - 三大纪律
+instrumental_keywords:
+- (BGM)
+- '[BGM]'
+- （BGM）
+- (伴奏)
+- '[伴奏]'
+- （伴奏）
+- (Instrumental)
+- '[Instrumental]'
+- （Instrumental）
+thresholds:
+  high_conf_ratio_threshold: 0.3
+  high_conf_ratio_exemption: 0.2
+  best_conf_exemption: 0.7
+  active_ratio_exemption: 0.95
+  penalty_blacklist: 0.4
+  main_lang_ratio_threshold: 0.6
+  low_conf_activity_threshold: 0.6
+  high_activity_threshold: 0.98
+  instrumental_threshold: 0.6
+  low_confidence_threshold: 0.3
+  other_lang_min_conf: 0.6
+  other_lang_min_high_conf_ratio: 0.6
+  transcribe_threshold: 0.7
+  text_len_threshold: 3
+  fallback_min_high_conf_ratio: 0.3
+  fallback_max_best_conf: 0.5
+window:
+  window_duration: 30.0
+  max_windows: 5
+  enhanced_max_windows: 8
+  enhanced_instrumental_threshold: 0.55
+  short_song_duration: 60
+  short_song_windows: 3
+  short_song_threshold: 0.2
+  ultra_short_duration: 20
+energy_threshold: 0.005
+active_ratio_threshold: 0.2
+active_window_ratio_threshold: 0.3
