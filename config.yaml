@@ -1,4 +1,4 @@
-kugou_exe_path: null
+kugou_exe_path: ''
 split_file_limit: 300
 last_source_music_dir: null
 last_decode_output_dir: null
@@ -136,3 +136,18 @@ window:
 energy_threshold: 0.005
 active_ratio_threshold: 0.2
 active_window_ratio_threshold: 0.3
+home_quotes:
+- 希望更好的明天
+- 音乐让生活更美好
+- 用心聆听每一首歌
+- MusicTool 伴你左右
+- 整理音乐，整理心情
+- 每一天都是新的开始
+- 音乐是心灵的良药
+- 用音乐传递温暖
+- 坚持热爱，奔赴山海
+- 简单生活，快乐音乐
+- 不忘初心，方得始终
+- 梦想在音乐中绽放
+downloaded_models: []
+enable_online_quote: true

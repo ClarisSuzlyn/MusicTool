@@ -132,9 +132,24 @@ class AudioClassifier:
         if self._whisper_model is None:
             import whisper
             import torch
+            from pathlib import Path
+
+            # ---- 检查文件完整性 ----
+            cache_dir = Path.home() / ".cache" / "whisper"
+            model_path = cache_dir / f"{self.model_name}.pt"
+            if model_path.exists() and model_path.stat().st_size < 10 * 1024 * 1024:
+                logger.warning(f"模型文件不完整（{model_path.stat().st_size // 1024}KB），正在删除...")
+                model_path.unlink()
+            # ----------------------------
+
             device = self._get_device()
             model_size = self.model_name
+
+            # ===== 新增：打印模型加载信息 =====
             logger.info(f"正在加载 Whisper {model_size} 模型（设备: {device}）...")
+            logger.info(f"当前 PATH 包含的目录: {os.environ.get('PATH', '')[:200]}...")
+            # ===================================
+
             start = time.time()
             try:
                 # ===== 新增：禁用 whisper 的进度条和 verbose 输出 =====
@@ -290,7 +305,7 @@ class AudioClassifier:
             # 统计分析
             best_lang = "unknown"
             best_conf = 0.0
-            best_offset = 0.0
+            # best_offset 已移除（未使用）
             window_confs = []
             for lang, conf, _, off in window_results:
                 window_confs.append(conf)
@@ -586,3 +601,69 @@ class AudioClassifier:
         except Exception as e:
             logger.error(f"识别异常：{file_name}，错误：{e}")
             return AudioClassifyResult(False, 0.0, "unknown", 0.0)
+
+    # ============================================================
+    # 模型检测
+    # ============================================================
+    def check_model_exists(self, model_name: str = None) -> bool:
+        """
+        检查本地是否存在指定的 Whisper 模型
+        :param model_name: 模型名称（small/base），默认使用 self.model_name
+        :return: True 表示存在，False 表示不存在
+        """
+        import os
+        import whisper
+        from pathlib import Path
+
+        if model_name is None:
+            model_name = self.model_name
+
+        # Whisper 默认缓存目录
+        cache_dir = Path.home() / ".cache" / "whisper"
+        model_path = cache_dir / f"{model_name}.pt"
+
+        if model_path.exists():
+            logger.info(f"模型 {model_name} 已存在: {model_path}")
+            return True
+
+        # 尝试通过 whisper 加载（如果存在则返回 True）
+        try:
+            whisper.load_model(model_name, device="cpu")
+            return True
+        except Exception:
+            logger.info(f"模型 {model_name} 不存在，需要下载")
+            return False
+
+    def cleanup(self):
+        """释放 Whisper 模型占用的 GPU 显存"""
+        try:
+            if self._whisper_model is not None:
+                # 将模型移至 CPU 并释放
+                try:
+                    self._whisper_model = None
+                except:
+                    pass
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+                torch.cuda.synchronize()
+        except Exception:
+            pass
+
+    def get_model_info(self, model_name: str = None) -> dict:
+        """
+        获取模型信息
+        :return: {"name": "small", "size_mb": 460, "exists": True/False}
+        """
+        if model_name is None:
+            model_name = self.model_name
+
+        model_info = {
+            "small": {"size_mb": 460, "description": "准确率更高，推荐大多数用户"},
+            "base": {"size_mb": 140, "description": "体积更小，适合低配置电脑"},
+        }
+
+        info = model_info.get(model_name, {"size_mb": 300, "description": ""})
+        info["name"] = model_name
+        info["exists"] = self.check_model_exists(model_name)
+        return info

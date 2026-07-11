@@ -8,8 +8,12 @@ from ui.common.feedback_helper import FeedbackHelper
 from ui.pages.classify_page import ClassifyPage
 from core.classify.classify_pipeline import ClassifyPipeline, ClassifyMode
 from core.utils.file_utils import get_music_files
-from core.utils.logger_config import get_logger
+from core.download.model_downloader import ModelDownloadManager
+from ui.widgets.model_download_dialog import ModelDownloadDialog
+from ui.widgets.model_loading_dialog import ModelLoadingDialog
+from typing import Optional
 
+from core.utils.logger_config import get_logger
 logger = get_logger(__name__)
 
 
@@ -37,9 +41,6 @@ class ClassifyWorker(QThread):
 
     def run(self):
         try:
-            if self.mode != ClassifyMode.FAST:
-                model_display = "small" if self.model_name == "small" else "base"
-                self.progress_signal.emit(0, f"正在加载 {model_display.upper()} 模型...")
             self.pipeline = ClassifyPipeline(self.mode, model_name=self.model_name, device=self.device)
 
             def progress_cb(percent, msg):
@@ -56,7 +57,21 @@ class ClassifyWorker(QThread):
         except Exception as e:
             if not self._is_stop:
                 self.error_signal.emit(str(e))
-
+        finally:
+            # ---- 强制清理 GPU 资源 ----
+            try:
+                if self.pipeline:
+                    # 释放 audio_classifier 中的模型
+                    if hasattr(self.pipeline, 'audio_classifier') and self.pipeline.audio_classifier:
+                        self.pipeline.audio_classifier._whisper_model = None
+                    self.pipeline = None
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                    torch.cuda.synchronize()
+            except Exception as e:
+                logger.debug(f"清理 GPU 资源时出现异常（可忽略）: {e}")
+            # --------------------------------
 
 class EnhancedWorker(QThread):
     progress_signal = Signal(int, str)
@@ -80,9 +95,11 @@ class EnhancedWorker(QThread):
     def run(self):
         import torch
         if torch.cuda.is_available():
-            torch.cuda.set_device(0)
+            # 使用当前设备，不强制设为 0
+            torch.cuda.synchronize()
         try:
             self.progress_signal.emit(0, "正在加载模型进行复核...")
+
             def progress_cb(percent, msg):
                 with QMutexLocker(self.lock):
                     if self._is_stop:
@@ -99,6 +116,18 @@ class EnhancedWorker(QThread):
         except Exception as e:
             if not self._is_stop:
                 self.error_signal.emit(str(e))
+        finally:
+            # ---- 强制清理 GPU 资源 ----
+            try:
+                if self.pipeline:
+                    if hasattr(self.pipeline, 'audio_classifier') and self.pipeline.audio_classifier:
+                        self.pipeline.audio_classifier._whisper_model = None
+                    self.pipeline = None
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                    torch.cuda.synchronize()
+            except Exception as e:
+                logger.debug(f"清理 GPU 资源时出现异常（可忽略）: {e}")
 
 
 # ---- 控制器 ----
@@ -113,7 +142,12 @@ class ClassifyDirectController(QObject):
 
         self._model_loaded_notified = False  # 是否已通知模型加载成功
 
-        self.current_worker = None
+        # ---- 模型下载状态 ----
+        self._downloading_model = None
+        self._pending_model = None
+        self._cuda_available = None  # 缓存 CUDA 状态
+
+        self.current_worker: Optional[QThread] = None
         self.current_mode_key = None
         self.is_task_running = False
         self.enhanced_start_time = None
@@ -127,6 +161,10 @@ class ClassifyDirectController(QObject):
         # ===== 新增：初始化设备提示 =====
         self._update_device_hint()
         # ===============================
+        # ---- 新增：连接下载管理器信号（只连接一次） ----
+        manager = ModelDownloadManager.instance()
+        manager.finished.connect(self._on_download_finished)
+        manager.error.connect(self._on_download_error)
 
     def _bind_signals(self):
         """绑定页面信号到控制器方法"""
@@ -156,47 +194,98 @@ class ClassifyDirectController(QObject):
         self._update_device_hint()
 
     def _update_device_hint(self):
-        import torch
-        cuda_available = torch.cuda.is_available()
-        if cuda_available:
+        if self._cuda_available is None:
+            import torch
+            self._cuda_available = torch.cuda.is_available()
+        if self._cuda_available:
             self.page.label_device_hint.setText("检测到 NVIDIA GPU，推荐使用 GPU 加速。")
         else:
             self.page.label_device_hint.setText("未检测到 NVIDIA GPU，将使用 CPU 运算（速度较慢）。")
 
     # ============================================================
-    # 2. 开始分类
+    # 开始分类（含模型检测）
     # ============================================================
     def _start_classify(self):
-        self.current_worker = None
         dir_path = self.page.edit_dir.text()
         if not os.path.isdir(dir_path):
             FeedbackHelper.show_warn(self.parent, "请选择有效文件夹")
             return
 
         if self.page.radio_mode_fast.isChecked():
-            mode = ClassifyMode.FAST
-        elif self.page.radio_mode_strict.isChecked():
-            mode = ClassifyMode.STRICT
+            self._do_classify(ClassifyMode.FAST)
+            return
+
+        model_text = self.page.combo_model.currentText()
+        model_name = "small" if "small" in model_text.lower() else "base"
+
+        manager = ModelDownloadManager.instance()
+        if manager.check_model_exists(model_name):
+            self._show_loading_and_classify(model_name)
+            return
+
+        # ---- 修改：记录待下载模型 ----
+        self._pending_model = model_name
+        self._show_download_dialog(model_name)
+
+    def _show_download_dialog(self, model_name: str):
+        """显示模型下载弹窗（信号已在 __init__ 中连接）"""
+        dialog = ModelDownloadDialog(model_name, self.parent)
+        dialog.exec()
+
+    def _on_download_finished(self, name: str, file_path: str):
+        """下载完成回调（由管理器信号触发）"""
+        if self._pending_model and name == self._pending_model:
+            self._show_loading_and_classify(name)
+            self._pending_model = None
+
+    def _on_download_error(self, name: str, error_msg: str):
+        """下载失败回调"""
+        if self._pending_model and name == self._pending_model:
+            logger.warning(f"模型 {name} 下载失败: {error_msg}")
+            self._pending_model = None
+
+    def _show_loading_and_classify(self, model_name: str):
+        loading_dialog = ModelLoadingDialog(model_name, self.parent)
+        loading_dialog.show()
+        from PySide6.QtCore import QTimer
+        def start_classify():
+            loading_dialog.accept()
+            self._do_classify(
+                ClassifyMode.STANDARD if not self.page.radio_mode_strict.isChecked() else ClassifyMode.STRICT
+            )
+        QTimer.singleShot(500, start_classify)
+
+    # ============================================================
+    # 执行分类（原 _start_classify 的主体逻辑）
+    # ============================================================
+    def _do_classify(self, mode):
+        """执行分类（原 _start_classify 中的分类逻辑）"""
+        self.current_worker = None
+        dir_path = self.page.edit_dir.text()
+
+        if mode == ClassifyMode.FAST:
+            self.current_mode_key = 'mode1'
+        elif mode == ClassifyMode.STANDARD:
+            self.current_mode_key = 'mode2'
         else:
-            mode = ClassifyMode.STANDARD
+            self.current_mode_key = 'mode3'
 
-        mode_map = {
-            ClassifyMode.FAST: 'mode1',
-            ClassifyMode.STANDARD: 'mode2',
-            ClassifyMode.STRICT: 'mode3'
-        }
-        self.current_mode_key = mode_map[mode]
-
+        # 检查依赖（非快速模式）
+        test_pipe = None
         if mode != ClassifyMode.FAST:
             test_pipe = ClassifyPipeline()
             if not test_pipe.deps_ok:
-                FeedbackHelper.show_confirm(
+                FeedbackHelper.show_info(
                     self.parent,
                     f"{test_pipe.dep_msg}\n\n程序将自动切换为【快速模式】"
                 )
                 mode = ClassifyMode.FAST
                 self.page.radio_mode_fast.setChecked(True)
                 self.current_mode_key = 'mode1'
+        # ---- 清理测试用 pipeline ----
+        if test_pipe:
+            test_pipe._cleanup_audio_resources()
+            test_pipe = None
 
         self.music_files = get_music_files(dir_path)
         if not self.music_files:
@@ -212,23 +301,13 @@ class ClassifyDirectController(QObject):
             if not reply:
                 return
 
+        # ---- 禁用按钮 ----
         self.page.set_direct_buttons(False, True)
         self.page.classify_progress_bar.setValue(0)
         self.is_task_running = True
         self.page.btn_enhanced.setEnabled(False)
 
-        if mode == ClassifyMode.FAST:
-            FeedbackHelper.show_info(self.parent, "快速模式：正在分析文件名，无需加载模型")
-        else:
-            model_text = self.page.combo_model.currentText()
-            model_display = "small" if "small" in model_text.lower() else "base"
-            FeedbackHelper.show_info(
-                self.parent,
-                f"正在加载 {model_display.upper()} 模型，首次加载可能需10-30秒..."
-            )
-
-        self._model_loaded_notified = False
-
+        # ---- 读取模型和设备选择 ----
         model_text = self.page.combo_model.currentText()
         model_name = "small" if "small" in model_text.lower() else "base"
         device_text = self.page.combo_device.currentText()
@@ -239,12 +318,13 @@ class ClassifyDirectController(QObject):
         else:
             device = "cpu"
 
-        self.classify_worker = ClassifyWorker(self.music_files, mode, model_name=model_name, device=device)
-        self.classify_worker.progress_signal.connect(self._update_classify_progress)
-        self.classify_worker.finished_signal.connect(self._on_classify_finished)
-        self.classify_worker.error_signal.connect(self._on_classify_error)
-        self.classify_worker.start()
-        self.current_worker = self.classify_worker
+        # ---- 创建 Worker 并启动 ----
+        self.current_worker = ClassifyWorker(self.music_files, mode, model_name=model_name, device=device)
+        self.current_worker.progress_signal.connect(self._update_classify_progress)
+        self.current_worker.finished_signal.connect(self._on_classify_finished)
+        self.current_worker.error_signal.connect(self._on_classify_error)
+        self.current_worker.start()
+        logger.info(f"分类线程启动，模式：{mode.value}，模型：{model_name}，设备：{device}")
 
     def _update_classify_progress(self, percent: int, msg: str):
         # 更新进度条（原有逻辑）
@@ -299,6 +379,16 @@ class ClassifyDirectController(QObject):
         FeedbackHelper.show_success(self.parent, f"{mode_name} 分类完成")
 
         self.current_worker = None
+
+        # ---- 新增：清理 GPU 资源 ----
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+                torch.cuda.synchronize()
+        except:
+            pass
+
         # 刷新分析导出预览（由主窗口提供方法）
         if hasattr(self.parent, '_update_analysis_preview'):
             self.parent._update_analysis_preview()
@@ -561,12 +651,11 @@ class ClassifyDirectController(QObject):
         device = "cuda" if "gpu" in device_text.lower() else ("cpu" if "cpu" in device_text.lower() else "auto")
 
         pipeline = ClassifyPipeline(ClassifyMode.ENHANCED, model_name=model_name, device=device)
-        self.enhanced_worker = EnhancedWorker(pipeline, file_list, is_independent=self.is_independent_mode4)
-        self.enhanced_worker.progress_signal.connect(self._update_enhanced_progress)
-        self.enhanced_worker.finished_signal.connect(self._on_enhanced_finished)
-        self.enhanced_worker.error_signal.connect(self._on_enhanced_error)
-        self.enhanced_worker.start()
-        self.current_worker = self.enhanced_worker
+        self.current_worker = EnhancedWorker(pipeline, file_list, is_independent=self.is_independent_mode4)
+        self.current_worker.progress_signal.connect(self._update_enhanced_progress)
+        self.current_worker.finished_signal.connect(self._on_enhanced_finished)
+        self.current_worker.error_signal.connect(self._on_enhanced_error)
+        self.current_worker.start()
 
     def _update_enhanced_progress(self, percent, msg):
         self.page.classify_progress_bar.setProgress(percent, f"模式4复核 {percent}% - {msg}")
@@ -605,6 +694,15 @@ class ClassifyDirectController(QObject):
             self.enhanced_start_time = None
         else:
             FeedbackHelper.show_success(self.parent, "模式4复核完成")
+
+        # ---- 清理 GPU 资源 ----
+        try:
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+                torch.cuda.synchronize()
+        except:
+            pass
 
         if hasattr(self.parent, '_update_analysis_preview'):
             self.parent._update_analysis_preview()
@@ -665,8 +763,6 @@ class ClassifyDirectController(QObject):
             return
         if not os.path.isabs(root_folder):
             root_folder = os.path.join(os.getcwd(), root_folder)
-        os.makedirs(root_folder, exist_ok=True)
-
         os.makedirs(root_folder, exist_ok=True)
 
         sub_folder_name = mode_text.replace("（", "_").replace("）", "").replace(" ", "_")

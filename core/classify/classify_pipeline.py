@@ -5,11 +5,13 @@ from .audio_classifier import AudioClassifier
 from core.utils.logger_config import get_logger
 logger = get_logger(__name__)
 
+
 class ClassifyMode(Enum):
     FAST = "fast"
     STANDARD = "standard"
     STRICT = "strict"
     ENHANCED = "enhanced"
+
 
 class ClassifyPipeline:
     def __init__(self, mode: ClassifyMode = ClassifyMode.STANDARD, model_name: str = "small", device: str = "auto"):
@@ -43,6 +45,20 @@ class ClassifyPipeline:
         self.cancel_requested = True
         logger.info("收到取消请求")
 
+    def _cleanup_audio_resources(self):
+        """释放 audio_classifier 占用的 GPU 内存"""
+        try:
+            if self.audio_classifier:
+                if hasattr(self.audio_classifier, '_whisper_model'):
+                    self.audio_classifier._whisper_model = None
+                self.audio_classifier = None
+            import torch
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+                torch.cuda.synchronize()
+        except Exception:
+            pass
+
     def classify_files(self, file_list, progress_callback=None) -> dict:
         self.total = len(file_list)
         self.audio_checked_count = 0
@@ -67,23 +83,16 @@ class ClassifyPipeline:
             temp_count[res.lang] = temp_count.get(res.lang, 0) + 1
         logger.info(f"文件名分类完成，分布：{temp_count}")
 
+        # ---- 快速模式 ----
         if self.mode == ClassifyMode.FAST:
             for f, res in name_results:
                 result[res.lang].append(f)
             logger.info("快速模式完成")
+            self._cleanup_audio_resources()
             return result
 
-        # ============================================================
-        # 根据模式决定音频校验范围
-        # ============================================================
-        if self.mode == ClassifyMode.FAST:
-            # 快速模式：直接返回（实际上层已有判断，这里兜底）
-            for f, res in name_results:
-                result[res.lang].append(f)
-            logger.info("快速模式完成")
-            return result
-
-        elif self.mode == ClassifyMode.STANDARD:
+        # ---- 根据模式决定音频校验范围 ----
+        if self.mode == ClassifyMode.STANDARD:
             # 标准模式：仅校验低置信度文件（need_audio_check=True）
             for f, res in name_results:
                 if not res.need_audio_check:
@@ -102,6 +111,7 @@ class ClassifyPipeline:
 
         if not need_check:
             logger.info("无需音频校验，直接返回文件名分类结果")
+            self._cleanup_audio_resources()
             return result
 
         self.audio_checked_count = len(need_check)
@@ -124,15 +134,12 @@ class ClassifyPipeline:
                 audio_res = self.audio_classifier.classify_file(f_info["path"])
                 elapsed = time.time() - start_time
 
-                # ===== 新增：将 audio_res 的字段合并到 f_info =====
                 from dataclasses import asdict
                 audio_dict = asdict(audio_res)
                 f_info_extended = f_info.copy()
                 f_info_extended.update(audio_dict)
-                # 添加一些额外字段
                 f_info_extended["elapsed_time"] = elapsed
-                # 注意：最终分类语种稍后设置，用 final_lang 覆盖
-                f_info_extended["classify_lang"] = None  # 稍后设置
+                f_info_extended["classify_lang"] = None
 
                 if audio_res.is_instrumental:
                     logger.info(f"  -> 音频判定为纯音乐 (耗时 {elapsed:.2f}s)")
@@ -140,7 +147,6 @@ class ClassifyPipeline:
                     result["instrumental"].append(f_info_extended)
                     continue
 
-                # 确定最终语言
                 if audio_res.language != "unknown" and audio_res.lang_confidence >= 0.3:
                     final_lang = audio_res.language
                     logger.info(f"  -> 音频识别语种：{final_lang} (置信度 {audio_res.lang_confidence:.3f})")
@@ -148,7 +154,6 @@ class ClassifyPipeline:
                     final_lang = "unknown"
                     logger.info("  -> 音频识别语种不可靠，归入 unknown")
 
-                # 文件名标记纯音乐覆盖逻辑
                 if name_res.lang == "instrumental":
                     if (audio_res.language != "unknown" and
                             audio_res.lang_confidence >= 0.8 and
@@ -175,6 +180,7 @@ class ClassifyPipeline:
         result_summary = ', '.join(f"{k}:{len(v)}" for k, v in result.items())
         logger.info(f"分类完成，总耗时 {total_time:.2f} 秒")
         logger.info(f"最终结果分布：{result_summary}")
+        self._cleanup_audio_resources()
         return result
 
     def reclassify_instrumental(self, file_list, progress_callback=None, is_independent=False):
@@ -187,9 +193,7 @@ class ClassifyPipeline:
         if not file_list:
             return result
 
-        # ============================================================
-        # 独立文件夹模式：先执行文件名分类（白名单/BGM过滤）
-        # ============================================================
+        # ---- 独立文件夹模式：先执行文件名分类（白名单/BGM过滤） ----
         original_count = len(file_list)
         if is_independent:
             from .name_classifier import classify_audio_by_name
@@ -199,7 +203,6 @@ class ClassifyPipeline:
             for f_info in file_list:
                 name_res = classify_audio_by_name(f_info)
                 if name_res.confidence == 100:
-                    # 白名单/BGM命中，直接归入结果
                     result[name_res.lang].append(f_info)
                     logger.info(f"  文件名强覆盖：{f_info['name']} → {name_res.lang}")
                 else:
@@ -212,53 +215,56 @@ class ClassifyPipeline:
                 logger.info("  所有文件已通过白名单/BGM直接返回，无需音频校验")
                 return result
 
-        # 保存原始参数
+        # ---- 保存并设置模式4参数 ----
         orig_max_windows = self.audio_classifier.max_windows
         orig_instrumental_threshold = self.audio_classifier.instrumental_threshold
         orig_enable_transcribe = self.audio_classifier.enable_transcribe
 
-        # 从配置读取模式4参数
         from core.utils.config_loader import get_config
         cfg = get_config()
         w = cfg.get("window", {})
-        self.audio_classifier.max_windows = w.get("enhanced_max_windows", 8)
-        self.audio_classifier.instrumental_threshold = w.get("enhanced_instrumental_threshold", 0.55)
-        self.audio_classifier.enable_transcribe = False
 
-        total = len(file_list)
-        for idx, f_info in enumerate(file_list):
-            if self.cancel_requested:
-                logger.info(f"用户取消复核，已处理 {idx}/{total}")
-                break
-            file_name = f_info['name']
-            logger.info(f"复核 ({idx + 1}/{total})：{file_name}")
-            if progress_callback:
-                per = int((idx + 1) / total * 100)
-                progress_callback(per, f"模式4复核 ({idx + 1}/{total})：{file_name}")
+        try:
+            self.audio_classifier.max_windows = w.get("enhanced_max_windows", 8)
+            self.audio_classifier.instrumental_threshold = w.get("enhanced_instrumental_threshold", 0.55)
+            self.audio_classifier.enable_transcribe = False
 
-            try:
-                audio_res = self.audio_classifier.classify_file(f_info["path"])
-                from dataclasses import asdict
-                audio_dict = asdict(audio_res)
-                f_info_extended = f_info.copy()
-                f_info_extended.update(audio_dict)
-                f_info_extended["elapsed_time"] = 0.0  # 模式4不单独计时
+            total = len(file_list)
+            for idx, f_info in enumerate(file_list):
+                if self.cancel_requested:
+                    logger.info(f"用户取消复核，已处理 {idx}/{total}")
+                    break
+                file_name = f_info['name']
+                logger.info(f"复核 ({idx + 1}/{total})：{file_name}")
+                if progress_callback:
+                    per = int((idx + 1) / total * 100)
+                    progress_callback(per, f"模式4复核 ({idx + 1}/{total})：{file_name}")
 
-                if audio_res.is_instrumental:
-                    f_info_extended["classify_lang"] = "instrumental"
-                    result["instrumental"].append(f_info_extended)
-                else:
-                    lang = audio_res.language if audio_res.language in result else "unknown"
-                    f_info_extended["classify_lang"] = lang
-                    result[lang].append(f_info_extended)
-            except Exception as e:
-                logger.error(f"复核异常：{file_name}，{e}")
-                result["unknown"].append(f_info)
+                try:
+                    audio_res = self.audio_classifier.classify_file(f_info["path"])
+                    from dataclasses import asdict
+                    audio_dict = asdict(audio_res)
+                    f_info_extended = f_info.copy()
+                    f_info_extended.update(audio_dict)
+                    f_info_extended["elapsed_time"] = 0.0
 
-        # 恢复参数
-        self.audio_classifier.max_windows = orig_max_windows
-        self.audio_classifier.instrumental_threshold = orig_instrumental_threshold
-        self.audio_classifier.enable_transcribe = orig_enable_transcribe
+                    if audio_res.is_instrumental:
+                        f_info_extended["classify_lang"] = "instrumental"
+                        result["instrumental"].append(f_info_extended)
+                    else:
+                        lang = audio_res.language if audio_res.language in result else "unknown"
+                        f_info_extended["classify_lang"] = lang
+                        result[lang].append(f_info_extended)
+                except Exception as e:
+                    logger.error(f"复核异常：{file_name}，{e}")
+                    result["unknown"].append(f_info)
+
+        finally:
+            # ---- 恢复参数 ----
+            self.audio_classifier.max_windows = orig_max_windows
+            self.audio_classifier.instrumental_threshold = orig_instrumental_threshold
+            self.audio_classifier.enable_transcribe = orig_enable_transcribe
+            self._cleanup_audio_resources()
 
         summary = ', '.join(f"{k}:{len(v)}" for k, v in result.items())
         logger.info(f"模式4复核完成，分布：{summary}")
@@ -269,29 +275,24 @@ class ClassifyPipeline:
         """合并模式3和模式4的结果（模式4覆盖纯音乐部分），标记来源"""
         merged = {k: [] for k in mode3_result.keys()}
 
-        # 先复制所有非纯音乐（来自模式3，标记 source='mode3'）
         for lang in ['chinese', 'japanese', 'korean', 'english', 'other', 'unknown']:
             for f in mode3_result.get(lang, []):
                 f_copy = f.copy()
                 f_copy['source'] = 'mode3'
                 merged[lang].append(f_copy)
 
-        # 模式4结果覆盖纯音乐部分（标记 source='mode4'）
         for lang in ['chinese', 'japanese', 'korean', 'english', 'other', 'unknown']:
             for f in mode4_result.get(lang, []):
-                # 从模式3的纯音乐中移除
                 merged['instrumental'] = [x for x in merged['instrumental'] if x['path'] != f['path']]
                 f_copy = f.copy()
                 f_copy['source'] = 'mode4'
                 merged[lang].append(f_copy)
 
-        # 模式4中仍为纯音乐的，保留（标记 source='mode4'）
         for f in mode4_result.get('instrumental', []):
             f_copy = f.copy()
             f_copy['source'] = 'mode4'
             merged['instrumental'].append(f_copy)
 
-        # 去重
         for k in merged:
             seen = set()
             merged[k] = [x for x in merged[k] if x['path'] not in seen and not seen.add(x['path'])]

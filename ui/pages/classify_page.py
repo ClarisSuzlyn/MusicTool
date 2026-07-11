@@ -1,5 +1,5 @@
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QStackedWidget, QScrollArea, QFrame, QListWidget, \
-    QAbstractItemView, QSizePolicy
+    QAbstractItemView, QSizePolicy, QLabel
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 
@@ -50,6 +50,23 @@ class ClassifyPage(QWidget):
     match_playlist_item_clicked_signal = Signal(dict)
     match_matched_item_clicked_signal = Signal(dict)
     match_export_cancel_signal = Signal()
+
+    # ---- 模型状态接口 ----
+    def show_model_status(self, model_name: str, status: str, is_ready: bool = True):
+        """显示模型状态"""
+        self.card_model_status.setVisible(True)
+        if is_ready:
+            self.model_status_icon.setText("✅")
+            self.model_status_text.setText(f"模型 {model_name} 已就绪")
+            self.model_status_text.setStyleSheet("color: #52c41a;")
+        else:
+            self.model_status_icon.setText("⏳")
+            self.model_status_text.setText(f"模型 {model_name} {status}")
+            self.model_status_text.setStyleSheet("color: #f59e0b;")
+
+    def hide_model_status(self):
+        """隐藏模型状态"""
+        self.card_model_status.setVisible(False)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -179,6 +196,24 @@ class ClassifyPage(QWidget):
         self.label_device_hint = BodyLabel("")
         self.label_device_hint.setStyleSheet("color: #666; font-size: 11px;")
         config_layout.addWidget(self.label_device_hint, 1)
+
+        # ---- 模型状态显示（新增） ----
+        card_model_status = CardWidget()
+        card_model_status.setVisible(False)  # 默认隐藏
+        card_model_status.setObjectName("cardModelStatus")
+        card_model_status_layout = QHBoxLayout(card_model_status)
+        card_model_status_layout.setContentsMargins(16, 8, 16, 8)
+        card_model_status_layout.setSpacing(10)
+
+        self.model_status_icon = QLabel("✅")
+        self.model_status_text = BodyLabel("模型已就绪")
+        self.model_status_text.setStyleSheet("color: #52c41a;")
+        card_model_status_layout.addWidget(self.model_status_icon)
+        card_model_status_layout.addWidget(self.model_status_text)
+        card_model_status_layout.addStretch()
+
+        layout.addWidget(card_model_status)
+        self.card_model_status = card_model_status
 
         # ---- 开始分类按钮（放在性能配置卡片的右侧） ----
         self.btn_classify = PrimaryPushButton("开始分类")

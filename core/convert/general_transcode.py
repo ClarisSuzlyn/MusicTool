@@ -3,19 +3,45 @@ import sys
 import subprocess
 from pathlib import Path
 from core.utils.logger_config import get_logger
+
 logger = get_logger(__name__)
+
+
+# ============================================================
+# 资源路径适配函数（与 main.py 保持一致）
+# ============================================================
+def get_resource_path(relative_path: str) -> str:
+    """获取资源的绝对路径，兼容开发环境和 PyInstaller 打包环境"""
+    if getattr(sys, 'frozen', False):
+        base_path = sys._MEIPASS
+    else:
+        # 开发环境：当前文件在 core/convert/ 下，向上三级到项目根目录
+        base_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    return os.path.join(base_path, relative_path)
+
 
 class GeneralTranscoder:
     def __init__(self):
-        # 判断是否被 PyInstaller 打包
-        if getattr(sys, 'frozen', False):
-            base_dir = os.path.dirname(sys.executable)
-        else:
-            # 开发环境：当前文件 core/convert/xxx.py 向上三级到达项目根
-            base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        # ---- 使用 get_resource_path 获取 ffmpeg 路径 ----
+        self.ffmpeg_bin = get_resource_path("tools/kugo_convert/tools/ffmpeg.exe")
 
-        ffmpeg_root = os.path.join(base_dir, "tools", "kugo_convert", "tools")
-        self.ffmpeg_bin = os.path.join(ffmpeg_root, "ffmpeg.exe")
+        # ---- 如果打包后找不到，尝试从系统 PATH 查找 ----
+        if not os.path.exists(self.ffmpeg_bin):
+            logger.warning(f"ffmpeg 未找到: {self.ffmpeg_bin}，尝试从系统 PATH 查找")
+            import shutil
+            system_ffmpeg = shutil.which("ffmpeg")
+            if system_ffmpeg:
+                self.ffmpeg_bin = system_ffmpeg
+                logger.info(f"从系统 PATH 找到 ffmpeg: {self.ffmpeg_bin}")
+            else:
+                # 最后尝试从 tools/ 目录查找
+                fallback_ffmpeg = get_resource_path("tools/ffmpeg.exe")
+                if os.path.exists(fallback_ffmpeg):
+                    self.ffmpeg_bin = fallback_ffmpeg
+                    logger.info(f"从 tools/ 目录找到 ffmpeg: {self.ffmpeg_bin}")
+
+        logger.info(f"通用转换器 ffmpeg 路径: {self.ffmpeg_bin}")
+
         self.bitrate_map = {
             "128k": "-b:a 128k",
             "192k": "-b:a 192k",
@@ -24,6 +50,10 @@ class GeneralTranscoder:
         }
 
     def transcode_file(self, source_path: str, out_dir: str, target_format: str, bitrate: str):
+        # ---- 检查 ffmpeg 是否存在 ----
+        if not os.path.exists(self.ffmpeg_bin):
+            return False, f"ffmpeg 不存在: {self.ffmpeg_bin}，请检查 tools 目录"
+
         base_name = os.path.splitext(os.path.basename(source_path))[0]
         out_path = os.path.join(out_dir, f"{base_name}.{target_format.lower()}")
         cmd = [self.ffmpeg_bin, "-y", "-i", source_path]

@@ -66,3 +66,27 @@ class FeedbackHelper:
             duration=duration,
             parent=parent
         )
+
+    @staticmethod
+    def show_model_status(parent: QWidget, model_name: str, status: str, is_ready: bool = True, duration: int = 2500):
+        """显示模型状态通知"""
+        if is_ready:
+            InfoBar.success(
+                title=f"模型 {model_name} 已就绪",
+                content=status,
+                orient=Qt.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP_RIGHT,
+                duration=duration,
+                parent=parent
+            )
+        else:
+            InfoBar.warning(
+                title=f"模型 {model_name} {status}",
+                content="请检查网络连接或重新下载",
+                orient=Qt.Horizontal,
+                isClosable=True,
+                position=InfoBarPosition.TOP_RIGHT,
+                duration=duration,
+                parent=parent
+            )

@@ -4,28 +4,16 @@ from PySide6.QtCore import Qt, QRect, QSize, QTimer
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QSizePolicy, QApplication
 from PySide6.QtGui import QPainter, QPixmap, QFont, QColor, QLinearGradient
 
+# ===== 导入统一的路径工具 =====
+from core.utils.path_utils import get_resource_path
+# ==============================
+
 try:
     from core.utils.logger_config import get_logger
-
     logger = get_logger(__name__)
 except ImportError:
     logging.basicConfig(level=logging.INFO)
     logger = logging.getLogger(__name__)
-
-
-def _find_image_path() -> str | None:
-    current_dir = os.path.dirname(os.path.abspath(__file__))
-    candidates = [
-        os.path.join(current_dir, "assets", "images", "home_bg1.png"),
-        os.path.join(os.path.dirname(current_dir), "assets", "images", "home_bg1.png"),
-        os.path.join(os.path.dirname(os.path.dirname(current_dir)), "assets", "images", "home_bg1.png"),
-        os.path.join(os.getcwd(), "assets", "images", "home_bg1.png"),
-        "assets/images/home_bg1.png",
-    ]
-    for path in candidates:
-        if os.path.exists(path):
-            return path
-    return None
 
 
 class HomePage(QWidget):
@@ -34,52 +22,42 @@ class HomePage(QWidget):
         self.setObjectName("homePage")
         self.setStyleSheet("QWidget#homePage { background-color: #f7f8fa; }")
 
-        # 1. 加载图片
-        image_path = _find_image_path()
-        if image_path and os.path.exists(image_path):
+        # ---- 使用 get_resource_path 加载图片 ----
+        image_path = get_resource_path("assets/images/home_bg1.png")
+        if os.path.exists(image_path):
             self.original_pixmap = QPixmap(image_path)
             logger.info(f"图片加载成功: {image_path}")
         else:
             self.original_pixmap = QPixmap()
-            logger.warning("未找到图片")
+            logger.warning(f"未找到图片: {image_path}")
 
         # 2. 主布局
         self.main_layout = QVBoxLayout(self)
         self.main_layout.setContentsMargins(0, 0, 0, 0)
         self.main_layout.setSpacing(0)
 
-        # 3. 底部固定区 (先添加)
+        # 3. 底部固定区
         info_widget = self._create_info_section()
-        # 底部固定，stretch=0
         self.main_layout.addWidget(info_widget, stretch=0)
 
-        # 4. 【核心修复】延迟初始化 Banner
+        # 4. 延迟初始化 Banner
         QTimer.singleShot(0, self._delayed_init_banner)
 
-        logger.info("HomePage 初始化完成 (等待延迟加载 Banner)")
+        logger.info("HomePage 初始化完成")
 
     def _delayed_init_banner(self):
-        """延迟执行的 Banner 初始化"""
         if hasattr(self, 'banner'):
             return
 
-        # A. 创建 Banner
         self.banner = _AdaptiveBanner(self.original_pixmap, self)
-
-        # B. 【关键修改】移除 stretch=1，改为 stretch=0
-        # 这样 Banner 的高度将由其 sizeHint (450px) 和 MinimumHeight 决定，
-        # 而不会被强制拉伸填满剩余空间。
         self.main_layout.insertWidget(0, self.banner, stretch=0)
-
-        # C. 强制激活布局，应用新的尺寸策略
         self.main_layout.activate()
         self.banner.updateGeometry()
 
-        # D. 预渲染，防止首帧闪烁
         if self.banner.width() > 0 and self.banner.height() > 0:
             self.banner.force_pre_render(self.banner.width(), self.banner.height())
 
-        logger.info("Banner 已加载，布局策略：stretch=0 (尊重设定高度)")
+        logger.info("Banner 已加载")
 
     def _create_info_section(self):
         info_widget = QWidget()
@@ -115,34 +93,18 @@ class _AdaptiveBanner(QWidget):
         self.setObjectName("adaptiveBanner")
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setStyleSheet("background-color: transparent;")
-
-        # ===== Size Policy 策略调整 =====
-        # Horizontal: Expanding (宽度随窗口变)
-        # Vertical: Preferred (高度优先由 sizeHint 决定，但也允许被拉伸)
-        # 注意：由于 HomePage 中 stretch=0，这里 Preferred 会让它保持在 sizeHint 的高度
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
-        # ===== 动态计算目标高度 =====
         screen = QApplication.primaryScreen()
         if parent := self.parent():
             if geo := parent.frameGeometry():
                 screen = QApplication.screenAt(geo.center()) or screen
 
         dpi_ratio = screen.devicePixelRatio() if screen else 1.0
-
-        # ==============================
-        # 👇👇 在这里修改视觉高度 👇👇
-        self.target_visual_height_px = 450  # 修改这个数字！(例如 480, 500)
-        # ==============================
-
+        self.target_visual_height_px = 450
         self.target_logic_height = max(200, int(self.target_visual_height_px / dpi_ratio))
 
-        logger.info(
-            f"DPI: {dpi_ratio}, 设定目标高度: {self.target_logic_height} (逻辑), 对应视觉: {self.target_visual_height_px}px")
-
-        # 设置最小高度，作为底线
         self.setMinimumHeight(self.target_logic_height)
-        # 不设最大高度，允许在极端情况下（如用户手动拉伸窗口且 Layout 允许）变大
         self.setMaximumHeight(5000)
 
         self._cached_pixmap = None
@@ -154,8 +116,8 @@ class _AdaptiveBanner(QWidget):
             self.force_pre_render(self.width(), self.height())
 
     def force_pre_render(self, w, h):
-        """预渲染第一帧"""
-        if w <= 0 or h <= 0: return
+        if w <= 0 or h <= 0:
+            return
         self._last_draw_size = (w, h)
         self._cached_pixmap = self._generate_cover_pixmap(w, h)
         self.update()
@@ -188,19 +150,16 @@ class _AdaptiveBanner(QWidget):
         h = 120
         self.title_widget.setGeometry(margin, margin, w, h)
 
-    def sizeHint(self) -> QSize:
-        # 【核心】返回目标高度。当 stretch=0 时，Layout 会使用这个值。
+    def sizeHint(self):
         return QSize(1200, self.target_logic_height)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._update_title_pos()
-        # 不清空缓存，依赖 paintEvent 检查
 
     def paintEvent(self, event):
         w = self.width()
         h = self.height()
-
         if w <= 0 or h <= 0:
             return
 
@@ -221,7 +180,8 @@ class _AdaptiveBanner(QWidget):
 
     def _draw_text_shadow(self, painter: QPainter):
         rect = self.title_widget.geometry()
-        if rect.width() <= 0: return
+        if rect.width() <= 0:
+            return
 
         shadow_gradient = QLinearGradient(0, rect.y(), 0, rect.bottom())
         shadow_gradient.setColorAt(0, QColor(0, 0, 0, 100))
@@ -255,10 +215,8 @@ class _AdaptiveBanner(QWidget):
 
         s_w = scaled.width()
         s_h = scaled.height()
-
         dx = max(0, (s_w - target_w) // 2)
         dy = max(0, (s_h - target_h) // 2)
-
         crop_w = min(target_w, s_w - dx)
         crop_h = min(target_h, s_h - dy)
 
