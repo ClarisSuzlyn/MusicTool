@@ -1,5 +1,8 @@
 <div align="center">
-  <h1 align="center">🎵 MusicTool</h1>
+  <h1 align="center">
+    <img src="assets/images/MT_icon.png" alt="MusicTool" width="40" height="40" style="vertical-align: middle;">
+    MusicTool 音乐工具集
+  </h1>
   <p align="center">一站式歌单比对、格式转换、匹配诊断与批量分类工具</p>
   <p align="center">
     <img src="https://img.shields.io/badge/Python-3.11+-blue.svg" alt="Python">
@@ -15,7 +18,27 @@
 
 **MusicTool** 是一款面向音乐爱好者的桌面工具集，致力于解决歌单管理、音频格式转换、歌曲分类与匹配诊断等日常需求。
 
-无论你是音乐收藏家、播客制作者，还是需要批量处理音频文件的用户，MusicTool 都能为你提供高效、可靠的帮助。
+# 🎵 MusicTool — 开发说明与致谢
+
+MusicTool 是我写的个人项目，说白了就是个工具，主要给自己用的。初衷很简单，就是想做个歌单列表管理，顺便能快速区分中、英、日、韩这些语言的歌曲。
+
+本人主要是写 Java的（前后端），也写过一点点 C++，这次算是第一次写写 Python 的代码，所以是结合了 AI 进行辅助开发，用了大概一周左右把工具开发完成。歌曲分类的算法策略和阈值调优这些算比较费时间的，Whisper 进行语种识别，但怎么区分"有词歌曲"和"纯音乐"，怎么处理采样人声、短时长歌曲、低置信度窗口这些边界情况，反反复复调了很久。目前用一千多首混杂歌曲测试，模式3+模式4合并后准确率大概在 **98.85%** 左右，够我自己用了。
+
+项目主要是我个人用，所以目前只考虑了 **Windows** 平台，Mac 和 Linux 暂时不搞。代码质量和工程规范说实话一般般，就是个能用的小工具，后续有时间会把打包程序弄好上传。不过大多数情况下也就这样子了，后续再说吧。
+
+算是我第一次进行写开源项目，虽然这个量级我觉得算不上一个项目。
+## 🙏 致谢开源项目
+
+另外项目里集成了几个开源项目，特别感谢这些开源的大佬：
+
+- [**kugou-exporter**](https://github.com/Steven-Qiang/kugou-exporter) —— 酷狗歌单导出工具
+- [**Kugo-Music-Converter**](https://github.com/skxxxkx666/Kugo-Music-Converter) —— 酷狗加密音频解密转换
+- [**GoMusic**](https://github.com/Bistutu/GoMusic) —— 歌单迁移工具
+- [**Whisper**](https://github.com/openai/whisper) —— 音频识别模型（base / small）
+
+## 📌 最后
+
+如果有大佬使用遇到问题欢迎提出来，目前工具大体就这样了，后续随缘维护。
 
 ---
 
