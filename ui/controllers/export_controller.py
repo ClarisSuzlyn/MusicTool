@@ -10,6 +10,7 @@ import psutil
 
 from ui.common.feedback_helper import FeedbackHelper
 from ui.pages.export_page import ExportPage
+from core.utils.path_utils import get_resource_path
 from core.utils.logger_config import get_logger
 
 logger = get_logger(__name__)
@@ -155,12 +156,7 @@ class ExportController(QObject):
             return
 
         # 检查文件是否存在
-        if getattr(sys, 'frozen', False):
-            base_dir = os.path.dirname(sys.executable)
-        else:
-            base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-        exe_path = os.path.join(base_dir, "tools", "kugou_exporter", "kugou-exporter-win-v1.1.1.exe")
+        exe_path = get_resource_path("tools/kugou_exporter/kugou-exporter-win-v1.1.1.exe")
         logger.info(f"酷狗导出工具路径: {exe_path}")
 
         if not os.path.exists(exe_path):
