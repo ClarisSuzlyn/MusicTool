@@ -14,7 +14,7 @@ from core.utils.logger_config import get_logger
 
 logger = get_logger(__name__)
 
-# 歌单导出控制器 - 封装酷狗工具启动/停止、歌单迁移网站跳转
+
 class ExportController(QObject):
     """歌单导出控制器，封装酷狗导出工具的所有业务逻辑"""
 
@@ -23,16 +23,13 @@ class ExportController(QObject):
         self.page = page
         self.parent = parent_window
 
-        # 酷狗导出工具进程管理
         self.kugou_exporter_process = None
         self.kugou_exporter_pid = None
         self.kugou_tool_running = False
 
-        # 绑定页面信号
         self._bind_signals()
 
     def _bind_signals(self):
-        """绑定页面按钮信号到控制器方法"""
         self.page.btn_toggle_kugou.clicked.connect(self._toggle_kugou_tool)
         self.page.btn_open_other.clicked.connect(self._open_migrate_site)
 
@@ -42,7 +39,8 @@ class ExportController(QObject):
 
     def _toggle_kugou_tool(self):
         """切换启动/停止酷狗导出工具"""
-        if self._is_kugou_exporter_running():
+        # 优先使用内部状态
+        if self.kugou_tool_running or self._is_kugou_exporter_running():
             self._stop_kugou_tool()
         else:
             self._start_kugou_tool()
@@ -59,14 +57,17 @@ class ExportController(QObject):
                     if proc.info['name'] and 'kugou-exporter' in proc.info['name'].lower():
                         self.kugou_exporter_process = proc
                         self.kugou_exporter_pid = proc.info['pid']
+                        self.kugou_tool_running = True
                         return True
                 except (psutil.NoSuchProcess, psutil.AccessDenied):
                     continue
         except Exception:
             pass
+
         # 未找到则清理
         self.kugou_exporter_process = None
         self.kugou_exporter_pid = None
+        self.kugou_tool_running = False
         return False
 
     def _update_kugou_button_state(self, running: bool):
@@ -88,8 +89,10 @@ class ExportController(QObject):
     # ============================================================
 
     def _stop_kugou_tool(self):
-        """停止酷狗导出工具（使用 psutil）"""
-        # 优先使用保存的 psutil.Process 对象
+        """停止酷狗导出工具"""
+        stopped = False
+
+        # 优先使用保存的进程对象
         if self.kugou_exporter_process is not None and isinstance(self.kugou_exporter_process, psutil.Process):
             try:
                 if self.kugou_exporter_process.is_running():
@@ -98,49 +101,41 @@ class ExportController(QObject):
                         self.kugou_exporter_process.wait(timeout=3)
                     except psutil.TimeoutExpired:
                         self.kugou_exporter_process.kill()
-                self.kugou_exporter_process = None
-                self.kugou_exporter_pid = None
-                self._update_kugou_button_state(False)
-                FeedbackHelper.show_success(
-                    self.parent,
-                    "酷狗导出工具已停止",
-                    duration=2000
-                )
-                logger.info("酷狗导出工具已停止")
-                return
+                    stopped = True
+                    logger.info("酷狗导出工具已停止（通过进程对象）")
+                else:
+                    stopped = True
             except Exception as e:
                 logger.error(f"终止进程失败：{e}")
-                self.kugou_exporter_process = None
 
-        # 如果进程对象无效，通过 psutil 按名称查找（兜底）
-        try:
-            for proc in psutil.process_iter(['name', 'pid']):
-                try:
-                    if proc.info['name'] and 'kugou-exporter' in proc.info['name'].lower():
-                        proc.terminate()
-                        try:
-                            proc.wait(timeout=3)
-                        except psutil.TimeoutExpired:
-                            proc.kill()
-                        self._update_kugou_button_state(False)
-                        FeedbackHelper.show_success(
-                            self.parent,
-                            "酷狗导出工具已停止",
-                            duration=2000
-                        )
-                        logger.info("酷狗导出工具已停止")
-                        return
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    continue
-        except Exception:
-            pass
+        # 如果进程对象无效，通过 psutil 查找（兜底）
+        if not stopped:
+            try:
+                for proc in psutil.process_iter(['name', 'pid']):
+                    try:
+                        if proc.info['name'] and 'kugou-exporter' in proc.info['name'].lower():
+                            proc.terminate()
+                            try:
+                                proc.wait(timeout=3)
+                            except psutil.TimeoutExpired:
+                                proc.kill()
+                            stopped = True
+                            logger.info("酷狗导出工具已停止（通过 psutil 查找）")
+                            break
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        continue
+            except Exception as e:
+                logger.error(f"通过 psutil 终止进程失败：{e}")
 
-        FeedbackHelper.show_warn(
-            self.parent,
-            "未找到正在运行的酷狗导出工具",
-            duration=2000
-        )
+        # ---- 更新状态 ----
+        self.kugou_exporter_process = None
+        self.kugou_exporter_pid = None
         self._update_kugou_button_state(False)
+
+        if stopped:
+            FeedbackHelper.show_success(self.parent, "酷狗导出工具已停止", duration=2000)
+        else:
+            FeedbackHelper.show_warn(self.parent, "未找到正在运行的酷狗导出工具", duration=2000)
 
     # ============================================================
     # 4. 启动酷狗导出工具
@@ -159,7 +154,7 @@ class ExportController(QObject):
             self._update_kugou_button_state(True)
             return
 
-        # 检查文件是否存在（兼容开发和打包环境）
+        # 检查文件是否存在
         if getattr(sys, 'frozen', False):
             base_dir = os.path.dirname(sys.executable)
         else:
@@ -181,27 +176,25 @@ class ExportController(QObject):
 
         try:
             logger.info("正在启动酷狗导出工具...")
-            # 启动子进程
+
+            # ---- 修复：移除 stdout=PIPE, stderr=PIPE，避免管道阻塞 ----
             popen_proc = subprocess.Popen(
                 [exe_path],
                 cwd=os.path.dirname(exe_path),
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+                # 不再捕获 stdout/stderr
             )
 
             # 等待进程启动
             time.sleep(0.5)
 
             if popen_proc.poll() is None:
-                # 进程正在运行
                 self.kugou_exporter_process = psutil.Process(popen_proc.pid)
                 self.kugou_exporter_pid = popen_proc.pid
                 self._update_kugou_button_state(True)
                 logger.info(f"酷狗导出工具进程已启动，PID: {popen_proc.pid}")
 
-                # ---- 等待端口就绪 ----
+                # 等待端口就绪
                 logger.info("正在等待服务端口 3000 就绪...")
                 if self._wait_for_port(3000, timeout=8):
                     logger.info("端口 3000 已就绪，服务启动成功")
@@ -215,7 +208,6 @@ class ExportController(QObject):
                     )
                     logger.info("酷狗导出工具启动成功")
                 else:
-                    # 端口未就绪，但进程仍在运行，可能是启动缓慢或有问题
                     logger.warning("端口 3000 在 8 秒内未就绪，服务可能启动异常")
                     FeedbackHelper.show_warn(
                         self.parent,
@@ -224,21 +216,15 @@ class ExportController(QObject):
                         duration=4000
                     )
             else:
-                # 进程已退出，读取错误输出
-                stdout, stderr = popen_proc.communicate(timeout=1)
-                logger.error(f"酷狗导出工具启动后立即退出")
-                if stdout:
-                    logger.info(f"工具输出: {stdout}")
-                if stderr:
-                    logger.error(f"工具错误: {stderr}")
+                logger.error("酷狗导出工具启动后立即退出")
                 self.kugou_exporter_process = None
                 self.kugou_exporter_pid = None
+                self._update_kugou_button_state(False)
                 FeedbackHelper.show_error(
                     self.parent,
-                    f"酷狗导出工具启动后立即退出，请检查程序完整性",
+                    "酷狗导出工具启动后立即退出，请检查程序完整性",
                     duration=3000
                 )
-                self._update_kugou_button_state(False)
 
         except Exception as e:
             logger.error(f"启动酷狗导出工具失败: {e}")
@@ -252,18 +238,12 @@ class ExportController(QObject):
             self._update_kugou_button_state(False)
 
     # ============================================================
-    # 6. 端口检测工具
+    # 5. 端口检测工具
     # ============================================================
 
     def _wait_for_port(self, port: int = 3000, timeout: int = 8) -> bool:
-        """
-        等待指定端口可访问
-        :param port: 端口号
-        :param timeout: 最大等待时间（秒）
-        :return: True 表示端口就绪，False 表示超时
-        """
+        """等待指定端口可访问"""
         import socket
-        import time
 
         logger.info(f"开始检测端口 {port} 是否就绪...")
         start = time.time()
@@ -280,8 +260,6 @@ class ExportController(QObject):
                     elapsed = time.time() - start
                     logger.info(f"端口 {port} 就绪，耗时 {elapsed:.2f} 秒")
                     return True
-                else:
-                    logger.debug(f"端口 {port} 尚未就绪 (尝试 {attempt})")
             except Exception as e:
                 logger.debug(f"端口检测异常: {e}")
 
@@ -291,7 +269,7 @@ class ExportController(QObject):
         return False
 
     # ============================================================
-    # 5. 打开歌单迁移网站
+    # 6. 打开歌单迁移网站
     # ============================================================
 
     def _open_migrate_site(self):

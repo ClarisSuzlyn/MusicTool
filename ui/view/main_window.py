@@ -174,7 +174,9 @@ class MainWindow(FluentWindow):
         # ---- 注册导航（使用 get_resource_path 适配图标路径） ----
         icon_dir = get_resource_path("ui/resources/icons")
 
-        self.addSubInterface(self.home_page, FIF.HOME, "首页")
+        # self.addSubInterface(self.home_page, FIF.HOME, "首页")
+        home_icon = QIcon(os.path.join(icon_dir, "icon_home.svg"))
+        self.addSubInterface(self.home_page, home_icon, "首页")
 
         compare_icon = QIcon(os.path.join(icon_dir, "icon_compare.svg"))
         self.addSubInterface(self.compare_page, compare_icon, "歌单比对")

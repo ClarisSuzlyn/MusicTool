@@ -64,7 +64,15 @@ class GeneralTranscoder:
             cmd.extend(self.bitrate_map[bitrate].split())
         cmd.append(out_path)
         try:
-            subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=300)
+            # ---- 隐藏命令行窗口 ----
+            creation_flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+            subprocess.run(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=300,
+                creationflags=creation_flags
+            )
             return True, f"转换成功：{os.path.basename(out_path)}"
         except Exception as e:
             logger.error(f"转换失败 {source_path} -> {target_format}，命令：{' '.join(cmd)}，错误：{e}", exc_info=True)
