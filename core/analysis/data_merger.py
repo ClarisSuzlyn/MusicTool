@@ -19,27 +19,24 @@ def merge_with_correct(classify_result, correct_result):
         - correct_cleaned_name: 正确文本的歌名（清洗后，匹配成功时有值）
         - correct_cleaned_singer: 正确文本的歌手（清洗后，匹配成功时有值）
         - correct_cleaned_name_song_singer: 正确文本的歌名+歌手（清洗后，匹配成功时有值）
+        - match_status: "匹配成功" / "未匹配"
     """
     # 构建正确分类索引（三种键）
-    # 同时构建条目映射，用于获取匹配后的清洗字段
     correct_index = {}
-    correct_entry_map = {}  # 键 -> 条目本身
+    correct_entry_map = {}
 
     for lang, songs in correct_result.items():
         for song in songs:
-            # 键1：完整文件名（原始大小写）
             key1 = song.get("name", "").strip()
             if key1 and key1 not in correct_index:
                 correct_index[key1] = lang
                 correct_entry_map[key1] = song
 
-            # 键2：歌名|歌手（清洗后）
             key2 = song.get("name_song_singer", "").strip()
             if key2 and key2 not in correct_index:
                 correct_index[key2] = lang
                 correct_entry_map[key2] = song
 
-            # 键3：歌名（清洗后）
             key3 = song.get("clean_name", "").strip()
             if key3 and key3 not in correct_index:
                 correct_index[key3] = lang
@@ -47,7 +44,7 @@ def merge_with_correct(classify_result, correct_result):
 
     logger.info(f"正确分类索引构建完成，共 {len(correct_index)} 个键")
 
-    merged = {"correct": [], "wrong": [], "all": []}
+    merged = {"correct": [], "wrong": [], "unmatched": [], "all": []}
 
     for classify_lang, songs in classify_result.items():
         if not songs:
@@ -55,82 +52,71 @@ def merge_with_correct(classify_result, correct_result):
         logger.info(f"处理分类结果：{classify_lang}，共 {len(songs)} 首")
 
         for song in songs:
-            # 获取分类结果的各种键
             name = song.get("name", "").strip()
             clean_name = song.get("clean_name", "").strip()
             singer = song.get("singer", "").strip()
-
-            # 构建歌名|歌手（清洗后）
             name_song_singer = f"{clean_name}|{singer}" if clean_name and singer else clean_name
 
             correct_lang = "unknown"
             match_key_used = "未匹配"
             correct_entry = None
 
-            # ===== 第一级：完整文件名（原始大小写） =====
-            if name:
-                if name in correct_index:
-                    correct_lang = correct_index[name]
-                    match_key_used = "文件名匹配"
-                    correct_entry = correct_entry_map.get(name)
+            # 第一级：完整文件名
+            if name and name in correct_index:
+                correct_lang = correct_index[name]
+                match_key_used = "文件名匹配"
+                correct_entry = correct_entry_map.get(name)
 
-            # ===== 第二级：歌名|歌手（清洗后） =====
-            if correct_lang == "unknown" and name_song_singer:
-                if name_song_singer in correct_index:
-                    correct_lang = correct_index[name_song_singer]
-                    match_key_used = "歌名+歌手匹配"
-                    correct_entry = correct_entry_map.get(name_song_singer)
+            # 第二级：歌名|歌手
+            if correct_lang == "unknown" and name_song_singer and name_song_singer in correct_index:
+                correct_lang = correct_index[name_song_singer]
+                match_key_used = "歌名+歌手匹配"
+                correct_entry = correct_entry_map.get(name_song_singer)
 
-            # ===== 第三级：歌名（清洗后） =====
-            if correct_lang == "unknown" and clean_name:
-                if clean_name in correct_index:
-                    correct_lang = correct_index[clean_name]
-                    match_key_used = "歌名匹配"
-                    correct_entry = correct_entry_map.get(clean_name)
+            # 第三级：歌名
+            if correct_lang == "unknown" and clean_name and clean_name in correct_index:
+                correct_lang = correct_index[clean_name]
+                match_key_used = "歌名匹配"
+                correct_entry = correct_entry_map.get(clean_name)
 
-            # 如果所有匹配都失败，记录一条警告
             if correct_lang == "unknown":
-                logger.warning(f"  ❌ 所有匹配方式都失败: name='{name}', clean_name='{clean_name}', singer='{singer}'")
+                logger.warning(f"  ❌ 未匹配: name='{name}', clean_name='{clean_name}', singer='{singer}'")
             else:
                 logger.info(f"  ✅ {match_key_used}: '{name}' → {correct_lang}")
 
-            # 提取正确文本的清洗后字段
-            correct_cleaned_name = ""
-            correct_cleaned_singer = ""
-            correct_cleaned_name_song_singer = ""
-
-            if correct_entry:
-                correct_cleaned_name = correct_entry.get("clean_name", "")
-                correct_cleaned_singer = correct_entry.get("singer", "")
-                correct_cleaned_name_song_singer = correct_entry.get("name_song_singer", "")
+            correct_cleaned_name = correct_entry.get("clean_name", "") if correct_entry else ""
+            correct_cleaned_singer = correct_entry.get("singer", "") if correct_entry else ""
+            correct_cleaned_name_song_singer = correct_entry.get("name_song_singer", "") if correct_entry else ""
 
             is_wrong = (correct_lang != "unknown" and classify_lang != correct_lang)
+            is_unmatched = (correct_lang == "unknown")
 
             item = {
                 **song,
-                # 分类结果的清洗后字段
                 "cleaned_name": clean_name,
                 "cleaned_singer": singer,
                 "cleaned_name_song_singer": name_song_singer,
-                # 正确文本的清洗后字段
                 "correct_cleaned_name": correct_cleaned_name,
                 "correct_cleaned_singer": correct_cleaned_singer,
                 "correct_cleaned_name_song_singer": correct_cleaned_name_song_singer,
-                # 匹配级别
                 "match_key_used": match_key_used,
-                # 分类结果和正确结果
+                "match_status": "未匹配" if is_unmatched else "匹配成功",
                 "classify_lang": classify_lang,
                 "correct_lang": correct_lang,
                 "is_wrong": is_wrong,
-                "wrong_type": get_wrong_type(classify_lang, correct_lang)
+                "wrong_type": get_wrong_type(classify_lang, correct_lang) if correct_lang != "unknown" else "未匹配"
             }
+
             merged["all"].append(item)
             if is_wrong:
                 merged["wrong"].append(item)
+            elif is_unmatched:
+                merged["unmatched"].append(item)
             else:
                 merged["correct"].append(item)
 
-    logger.info(f"合并完成：总 {len(merged['all'])} 首，误判 {len(merged['wrong'])} 首")
+    logger.info(
+        f"合并完成：总 {len(merged['all'])} 首，正确 {len(merged['correct'])} 首，误判 {len(merged['wrong'])} 首，未匹配 {len(merged['unmatched'])} 首")
     return merged
 
 

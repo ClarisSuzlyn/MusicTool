@@ -1,4 +1,4 @@
-kugou_exe_path: D:/音乐软件/KGMusic/KuGou.exe
+kugou_exe_path: ''
 split_file_limit: 300
 last_source_music_dir: null
 last_decode_output_dir: null

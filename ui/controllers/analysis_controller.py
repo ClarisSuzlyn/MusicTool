@@ -273,14 +273,16 @@ class AnalysisController(QObject):
 
         self._analysis_data = all_data
         wrong_list = merged.get("wrong", [])
+        unmatched_list = merged.get("unmatched", [])
+        correct_list = merged.get("correct", [])
         total = len(all_data)
-        correct_count = total - len(wrong_list)
 
         preview = f"=== 汇总 ===\n"
         preview += f"总歌曲：{total} 首\n"
-        preview += f"正确：{correct_count} 首\n"
+        preview += f"正确：{len(correct_list)} 首\n"
         preview += f"误判：{len(wrong_list)} 首\n"
-        preview += f"准确率：{correct_count / total * 100:.2f}%\n\n"
+        preview += f"未匹配：{len(unmatched_list)} 首\n"
+        preview += f"准确率：{len(correct_list) / (len(correct_list) + len(wrong_list)) * 100:.2f}%（已匹配歌曲）\n\n"
 
         if wrong_list:
             preview += f"=== 误判歌曲（{len(wrong_list)} 首）===\n\n"
@@ -289,8 +291,17 @@ class AnalysisController(QObject):
                 preview += f"   分类：{item.get('classify_lang')} → 正确：{item.get('correct_lang')}\n"
             if len(wrong_list) > 30:
                 preview += f"\n... 还有 {len(wrong_list) - 30} 首"
-        else:
-            preview += "🎉 没有误判歌曲！"
+
+        if unmatched_list:
+            preview += f"\n\n=== 未匹配歌曲（{len(unmatched_list)} 首）===\n\n"
+            for idx, item in enumerate(unmatched_list[:30], 1):
+                preview += f"{idx}. {item.get('name', '未知')}\n"
+                preview += f"   分类：{item.get('classify_lang')} → 正确：未匹配\n"
+            if len(unmatched_list) > 30:
+                preview += f"\n... 还有 {len(unmatched_list) - 30} 首"
+
+        if not wrong_list and not unmatched_list:
+            preview += "🎉 所有歌曲分类正确！"
 
         self.page.set_analysis_preview(preview)
 
@@ -307,15 +318,39 @@ class AnalysisController(QObject):
             data = import_from_csv(path)
             self._strategy_imported_data = data
             total = len(data)
-            wrong_count = sum(1 for d in data if d.get("is_wrong", False))
-            correct_count = total - wrong_count
+
+            # ---- 统计正确、误判、未匹配 ----
+            correct_list = []
+            wrong_list = []
+            unmatched_list = []
+
+            for d in data:
+                correct_lang = d.get("correct_lang", "unknown")
+                classify_lang = d.get("classify_lang", "unknown")
+
+                if correct_lang == "unknown":
+                    unmatched_list.append(d)
+                elif classify_lang == correct_lang:
+                    correct_list.append(d)
+                else:
+                    wrong_list.append(d)
+
+            correct_count = len(correct_list)
+            wrong_count = len(wrong_list)
+            unmatched_count = len(unmatched_list)
+            total_matched = correct_count + wrong_count
+            accuracy = correct_count / total_matched * 100 if total_matched > 0 else 0
+            # ---------------------------------
 
             self.page.set_strategy_import_status(f"已导入 {total} 首", True)
 
+            # ---- 显示统计信息（包含未匹配） ----
             info = f"总歌曲：{total} 首\n"
             info += f"正确：{correct_count} 首\n"
             info += f"误判：{wrong_count} 首\n"
-            info += f"准确率：{correct_count / total * 100:.2f}%\n"
+            info += f"未匹配：{unmatched_count} 首\n"
+            info += f"准确率：{accuracy:.2f}%（已匹配歌曲）\n"
+            # ---------------------------------
 
             # 窗口数检测
             if data:
@@ -360,7 +395,6 @@ class AnalysisController(QObject):
         mode_text = self.page.get_strategy_mode()
         mode = "mode3" if "模式3" in mode_text else "mode4"
 
-        # 窗口数检查
         sample = self._strategy_imported_data[0] if self._strategy_imported_data else {}
         window_count = sample.get("window_count", 0)
         if (mode == "mode3" and window_count >= 8) or (mode == "mode4" and window_count <= 5):
@@ -378,35 +412,58 @@ class AnalysisController(QObject):
             self._strategy_results = results
 
             total = len(results)
-            correct_count = sum(1 for r in results if r.get("reclassify_lang") == r.get("correct_lang") and r.get("correct_lang") != "unknown")
-            wrong_count = total - correct_count
+            correct_list = []
+            wrong_list = []
+            unmatched_list = []
+
+            for r in results:
+                reclassify_lang = r.get("reclassify_lang", "unknown")
+                correct_lang = r.get("correct_lang", "unknown")
+
+                if correct_lang == "unknown":
+                    unmatched_list.append(r)
+                elif reclassify_lang == correct_lang:
+                    correct_list.append(r)
+                else:
+                    wrong_list.append(r)
 
             result_text = f"=== 执行结果 ===\n"
             result_text += f"模式：{mode_text}\n"
             result_text += f"总歌曲：{total} 首\n"
-            result_text += f"正确：{correct_count} 首\n"
-            result_text += f"误判：{wrong_count} 首\n"
-            result_text += f"准确率：{correct_count / total * 100:.2f}%\n\n"
+            result_text += f"正确：{len(correct_list)} 首\n"
+            result_text += f"误判：{len(wrong_list)} 首\n"
+            result_text += f"未匹配：{len(unmatched_list)} 首\n"
+            result_text += f"准确率：{len(correct_list) / (len(correct_list) + len(wrong_list)) * 100:.2f}%（已匹配歌曲）\n\n"
 
-            if wrong_count > 0:
+            if wrong_list:
                 result_text += "=== 误判歌曲 ===\n\n"
                 displayed = 0
-                for r in results:
-                    reclassify_lang = r.get("reclassify_lang", "unknown")
-                    correct_lang = r.get("correct_lang", "unknown")
-                    if reclassify_lang != correct_lang and correct_lang != "unknown":
-                        displayed += 1
-                        if displayed > 30:
-                            break
-                        result_text += f"{displayed}. {r.get('name', '未知')}\n"
-                        result_text += f"   判定：{reclassify_lang} → 正确：{correct_lang}\n"
-                        step = r.get('reclassify_trigger_step', '')
-                        result_text += f"   触发步骤：{step if step else '（未记录）'}\n\n"
-                if wrong_count > 30:
-                    result_text += f"\n... 还有 {wrong_count - 30} 首"
+                for r in wrong_list:
+                    displayed += 1
+                    if displayed > 30:
+                        break
+                    result_text += f"{displayed}. {r.get('name', '未知')}\n"
+                    result_text += f"   判定：{r.get('reclassify_lang', 'unknown')} → 正确：{r.get('correct_lang', 'unknown')}\n"
+                    step = r.get('reclassify_trigger_step', '')
+                    result_text += f"   触发步骤：{step if step else '（未记录）'}\n\n"
+                if len(wrong_list) > 30:
+                    result_text += f"\n... 还有 {len(wrong_list) - 30} 首"
+
+            if unmatched_list:
+                result_text += f"\n=== 未匹配歌曲 ===\n\n"
+                for idx, r in enumerate(unmatched_list[:30], 1):
+                    result_text += f"{idx}. {r.get('name', '未知')}\n"
+                    result_text += f"   判定：{r.get('reclassify_lang', 'unknown')} → 正确：未匹配\n"
+                if len(unmatched_list) > 30:
+                    result_text += f"\n... 还有 {len(unmatched_list) - 30} 首"
 
             self.page.set_strategy_result(result_text)
-            self.page.set_strategy_result_summary(f"执行完成：准确率 {correct_count / total * 100:.2f}%", wrong_count == 0)
+            total_matched = len(correct_list) + len(wrong_list)
+            if total_matched > 0:
+                acc = len(correct_list) / total_matched * 100
+                self.page.set_strategy_result_summary(f"执行完成：准确率 {acc:.2f}%", len(wrong_list) == 0)
+            else:
+                self.page.set_strategy_result_summary("执行完成：无已匹配歌曲", False)
             self.page.set_strategy_export_enabled(True)
 
         except Exception as e:
