@@ -1,6 +1,7 @@
 import sys
 import os
 import logging
+
 # ============================================================
 # 0. 打包环境兼容性补丁（必须在导入任何库之前）
 # ============================================================
@@ -15,6 +16,8 @@ if getattr(sys, 'frozen', False):
     # 3. 禁用 tokenizers 并行，避免多线程问题
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
 # ============================================================
+
+
 # ============================================================
 # 1. 资源路径适配函数（必须放在最前面）
 # ============================================================
@@ -40,6 +43,7 @@ def get_resource_path(relative_path: str) -> str:
         base_path = os.path.dirname(os.path.abspath(__file__))
         return os.path.join(base_path, relative_path)
 
+
 # ============================================================
 # 2. 防御性环境变量（在导入任何 Qt 模块之前）
 #    解决部分显卡驱动导致的闪退 / 黑屏 / 0xC000041D 错误
@@ -47,26 +51,18 @@ def get_resource_path(relative_path: str) -> str:
 os.environ["QT_QUICK_BACKEND"] = "software"
 os.environ["QT_XCB_GL_INTEGRATION"] = "none"
 
+
 # ============================================================
 # 2.5 打包环境：设置临时目录（解决 Whisper 转录写入问题）
 # ============================================================
-# ---- 打包环境：禁用 tqdm 进度条 ----
 if getattr(sys, 'frozen', False):
-    os.environ["TQDM_DISABLE"] = "1"
-    # 同时补丁 sys.stdout，防止其他库的类似问题
-    if sys.stdout is None:
-        sys.stdout = open(os.devnull, 'w')
-    if sys.stderr is None:
-        sys.stderr = open(os.devnull, 'w')
-if getattr(sys, 'frozen', False):
-    import tempfile
-    import os
     # 使用用户目录下的临时缓存
     user_temp = os.path.join(os.path.expanduser("~"), "AppData", "Local", "MusicTool", "Temp")
     os.makedirs(user_temp, exist_ok=True)
     os.environ["TMPDIR"] = user_temp
     os.environ["TEMP"] = user_temp
     os.environ["TMP"] = user_temp
+    # Whisper 实际使用 ~/.cache/whisper/，此变量用于兼容
     os.environ["WHISPER_CACHE_DIR"] = user_temp
     # 打印日志（使用 print 因为日志系统可能尚未初始化）
     print(f"[启动] 临时目录已设置: {user_temp}")
@@ -74,28 +70,31 @@ else:
     print("[启动] 开发环境，临时目录使用系统默认")
 # ============================================================
 
+
 # ============================================================
 # 3. 添加 tools 目录到 PATH（让 whisper 能找到 ffmpeg.exe）
 # ============================================================
+from core.utils.path_utils import normalize_path
 
 # 使用 get_resource_path 获取 tools 目录（优先查 exe 同级）
 tools_dir = get_resource_path("tools")
 if os.path.exists(tools_dir) and tools_dir not in os.environ.get("PATH", ""):
     os.environ["PATH"] = tools_dir + os.pathsep + os.environ.get("PATH", "")
-    print(f"[PATH] 已添加: {tools_dir}")
+    print(f"[PATH] 已添加: {normalize_path(tools_dir)}")
 
 # 同时添加 kugo_convert/tools 目录（解密工具自带的 ffmpeg）
 kugo_ffmpeg_dir = get_resource_path("tools/kugo_convert/tools")
 if os.path.exists(kugo_ffmpeg_dir) and kugo_ffmpeg_dir not in os.environ.get("PATH", ""):
     os.environ["PATH"] = kugo_ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
-    print(f"[PATH] 已添加: {kugo_ffmpeg_dir}")
+    print(f"[PATH] 已添加: {normalize_path(kugo_ffmpeg_dir)}")
 
 # 如果都找不到，尝试从当前目录查找（开发环境 fallback）
 if not os.path.exists(tools_dir):
     fallback_tools = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools")
     if os.path.exists(fallback_tools) and fallback_tools not in os.environ.get("PATH", ""):
         os.environ["PATH"] = fallback_tools + os.pathsep + os.environ.get("PATH", "")
-        print(f"[PATH] 已添加(备选): {fallback_tools}")
+        print(f"[PATH] 已添加(备选): {normalize_path(fallback_tools)}")
+
 
 # ============================================================
 # 4. 高DPI适配（必须在导入 Qt 模块之前设置）
@@ -106,6 +105,7 @@ from PySide6.QtGui import QGuiApplication
 QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
     Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
 )
+
 
 # ============================================================
 # 5. 导入项目统一日志系统
@@ -130,6 +130,7 @@ def exception_hook(exctype, value, traceback):
 
 sys.excepthook = exception_hook
 
+
 # ============================================================
 # 7. 主入口
 # ============================================================
@@ -143,8 +144,8 @@ if __name__ == "__main__":
     logger.info("=" * 60)
     logger.info("MusicTool 启动")
     logger.info(f"Python: {sys.version}")
-    logger.info(f"当前工作目录: {current_dir}")
-    logger.info(f"资源根目录: {resource_dir}")
+    logger.info(f"当前工作目录: {normalize_path(current_dir)}")
+    logger.info(f"资源根目录: {normalize_path(resource_dir)}")
     if getattr(sys, 'frozen', False):
         logger.info(f"打包环境: 是 (sys._MEIPASS={sys._MEIPASS})")
     else:

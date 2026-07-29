@@ -73,7 +73,9 @@ class MainWindow(FluentWindow):
         icon_path = get_resource_path("assets/icons/MusTool.ico")
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
-            logger.info(f"窗口图标加载成功: {icon_path}")
+            from core.utils.path_utils import normalize_path
+
+            logger.info(f"窗口图标加载成功: {normalize_path(icon_path)}")
         else:
             self.setWindowIcon(FIF.MUSIC.icon())
             logger.warning(f"窗口图标不存在，使用备用图标: {icon_path}")

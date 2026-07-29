@@ -3,6 +3,7 @@ import shutil
 from PySide6.QtCore import QObject, QTimer, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QWidget, QFileDialog, QApplication, QListWidgetItem, QAbstractItemView
+from core.utils.path_utils import normalize_path
 
 from ui.common.feedback_helper import FeedbackHelper
 from ui.pages.classify_page import ClassifyPage
@@ -552,7 +553,7 @@ class ClassifyMatchController(QObject):
 
         # 保存路径用于“打开文件夹”功能
         self._current_export_folder = target_folder
-        logger.info(f"导出目标文件夹：{target_folder}")
+        logger.info(f"导出目标文件夹：{normalize_path(target_folder)}")
 
         self._export_cancelled = False
         self.page.set_match_export_buttons(False, True, False)

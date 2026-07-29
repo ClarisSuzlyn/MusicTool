@@ -168,7 +168,8 @@ class GeneralConvertController(QObject):
         self.worker.error_signal.connect(self._on_gen_error)
         self.worker.start()
 
-        logger.info(f"通用转换线程启动，源：{source_dir}，目标：{target_fmt}")
+        from core.utils.path_utils import normalize_path
+        logger.info(f"通用转换线程启动，源：{normalize_path(source_dir)}，目标：{target_fmt}")
 
     def _cancel_general_transcode(self):
         """取消通用格式转换"""

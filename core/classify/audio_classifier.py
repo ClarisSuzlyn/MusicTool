@@ -1,6 +1,7 @@
 import os
 import time
 from dataclasses import dataclass
+from core.utils.path_utils import normalize_path
 from core.utils.logger_config import get_logger
 logger = get_logger(__name__)
 
@@ -98,7 +99,8 @@ class AudioClassifier:
         import tempfile
         import os
         import sys
-        logger.info(f"系统临时目录: {tempfile.gettempdir()}")
+
+        logger.info(f"系统临时目录: {normalize_path(tempfile.gettempdir())}")
         if getattr(sys, 'frozen', False):
             user_temp = os.path.join(os.path.expanduser("~"), "AppData", "Local", "MusicTool", "Temp")
             os.makedirs(user_temp, exist_ok=True)

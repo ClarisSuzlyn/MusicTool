@@ -3,6 +3,7 @@ import logging
 from PySide6.QtCore import Qt, QRect, QSize, QTimer
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QLabel, QSizePolicy, QApplication
 from PySide6.QtGui import QPainter, QPixmap, QFont, QColor, QLinearGradient
+from core.utils.path_utils import normalize_path
 
 # ===== 导入统一的路径工具 =====
 from core.utils.path_utils import get_resource_path
@@ -26,10 +27,12 @@ class HomePage(QWidget):
         image_path = get_resource_path("assets/images/home_bg1.png")
         if os.path.exists(image_path):
             self.original_pixmap = QPixmap(image_path)
-            logger.info(f"图片加载成功: {image_path}")
+            # logger.info(f"图片加载成功: {image_path}")
+            logger.info(f"图片加载成功: {normalize_path(image_path)}")
         else:
             self.original_pixmap = QPixmap()
-            logger.warning(f"未找到图片: {image_path}")
+            # logger.warning(f"未找到图片: {image_path}")
+            logger.warning(f"未找到图片:  {normalize_path(image_path)}")
 
         # 2. 主布局
         self.main_layout = QVBoxLayout(self)

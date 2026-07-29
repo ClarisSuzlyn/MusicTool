@@ -3,6 +3,7 @@ import sys
 import subprocess
 from pathlib import Path
 from core.utils.logger_config import get_logger
+from core.utils.path_utils import normalize_path
 
 logger = get_logger(__name__)
 
@@ -40,7 +41,8 @@ class GeneralTranscoder:
                     self.ffmpeg_bin = fallback_ffmpeg
                     logger.info(f"从 tools/ 目录找到 ffmpeg: {self.ffmpeg_bin}")
 
-        logger.info(f"通用转换器 ffmpeg 路径: {self.ffmpeg_bin}")
+
+        logger.info(f"通用转换器 ffmpeg 路径: {normalize_path(self.ffmpeg_bin)}")
 
         self.bitrate_map = {
             "128k": "-b:a 128k",

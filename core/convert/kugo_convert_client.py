@@ -4,6 +4,7 @@ import subprocess
 import psutil
 from core.utils.logger_config import get_logger
 from core.utils.path_utils import get_resource_path
+from core.utils.path_utils import normalize_path
 
 logger = get_logger(__name__)
 
@@ -17,9 +18,10 @@ class KugoConvertClient:
         self.ffmpeg_path = os.path.join(self.tool_root, "tools", "ffmpeg.exe")
         self.port = 8080
 
-        logger.info(f"Kugo转换工具根目录: {self.tool_root}")
-        logger.info(f"HTA文件路径: {self.hta_path}")
-        logger.info(f"EXE文件路径: {self.exe_path}")
+
+        logger.info(f"Kugo转换工具根目录: {normalize_path(self.tool_root)}")
+        logger.info(f"HTA文件路径: {normalize_path(self.hta_path)}")
+        logger.info(f"EXE文件路径: {normalize_path(self.exe_path)}")
 
     def get_missing_files(self) -> list:
         missing = []

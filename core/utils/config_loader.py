@@ -2,6 +2,8 @@ import logging
 import os
 import sys
 import yaml
+from core.utils.path_utils import normalize_path
+
 from core.utils.logger_config import get_logger
 logger = get_logger(__name__)
 
@@ -211,7 +213,7 @@ def load_config():
         return _config_cache
 
     config_path = get_config_path()
-    logger.info(f"配置文件路径: {config_path}")
+    logger.info(f"配置文件路径: {normalize_path(config_path)}")
 
     # 如果文件不存在，直接写入默认配置
     if not os.path.exists(config_path):

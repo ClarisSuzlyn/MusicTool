@@ -2,6 +2,8 @@ import os
 import shutil
 from typing import List
 from pathlib import Path
+from core.utils.path_utils import normalize_path
+
 from core.utils.logger_config import get_logger
 logger = get_logger(__name__)
 
@@ -58,7 +60,6 @@ def get_music_files(folder_path: str) -> list:
     if not os.path.isdir(folder_path):
         logger.error(f"文件夹不存在：{folder_path}")
         return []
-
     for root, _, filenames in os.walk(folder_path):
         for filename in filenames:
             ext = os.path.splitext(filename)[1].lower()
@@ -70,7 +71,7 @@ def get_music_files(folder_path: str) -> list:
                 clean_name = _parse_filename_to_song(filename)
                 files.append({
                     "name": filename,
-                    "path": path,
+                    "path": normalize_path(path),
                     "clean_name": clean_name,
                     "title": audio_info["title"],
                     "singer": audio_info["singer"]

@@ -157,7 +157,9 @@ class ExportController(QObject):
 
         # 检查文件是否存在
         exe_path = get_resource_path("tools/kugou_exporter/kugou-exporter-win-v1.1.1.exe")
-        logger.info(f"酷狗导出工具路径: {exe_path}")
+        from core.utils.path_utils import normalize_path
+
+        logger.info(f"酷狗导出工具路径: {normalize_path(exe_path)}")
 
         if not os.path.exists(exe_path):
             logger.warning(f"酷狗导出工具不存在: {exe_path}")
