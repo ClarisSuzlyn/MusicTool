@@ -55,23 +55,20 @@ class ClassifyWorker(QThread):
             else:
                 self.finished_signal.emit({})
         except Exception as e:
+            # ---- 如果是取消导致的异常，不报错 ----
+            if self._is_stop:
+                self.finished_signal.emit({})
+                return
+            # --------------------------------
             if not self._is_stop:
                 self.error_signal.emit(str(e))
         finally:
-            # ---- 强制清理 GPU 资源 ----
             try:
                 if self.pipeline:
-                    # 释放 audio_classifier 中的模型
-                    if hasattr(self.pipeline, 'audio_classifier') and self.pipeline.audio_classifier:
-                        self.pipeline.audio_classifier._whisper_model = None
+                    self.pipeline._cleanup_audio_resources()
                     self.pipeline = None
-                import torch
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-                    torch.cuda.synchronize()
             except Exception as e:
-                logger.debug(f"清理 GPU 资源时出现异常（可忽略）: {e}")
-            # --------------------------------
+                logger.debug(f"清理资源时出现异常（可忽略）: {e}")
 
 class EnhancedWorker(QThread):
     progress_signal = Signal(int, str)
@@ -95,7 +92,6 @@ class EnhancedWorker(QThread):
     def run(self):
         import torch
         if torch.cuda.is_available():
-            # 使用当前设备，不强制设为 0
             torch.cuda.synchronize()
         try:
             self.progress_signal.emit(0, "正在加载模型进行复核...")
@@ -117,17 +113,13 @@ class EnhancedWorker(QThread):
             if not self._is_stop:
                 self.error_signal.emit(str(e))
         finally:
-            # ---- 强制清理 GPU 资源 ----
+            # ---- 只释放 pipeline 引用，不重复清理 ----
             try:
                 if self.pipeline:
-                    if hasattr(self.pipeline, 'audio_classifier') and self.pipeline.audio_classifier:
-                        self.pipeline.audio_classifier._whisper_model = None
+                    # pipeline 自己会在内部清理
                     self.pipeline = None
-                if torch.cuda.is_available():
-                    torch.cuda.empty_cache()
-                    torch.cuda.synchronize()
             except Exception as e:
-                logger.debug(f"清理 GPU 资源时出现异常（可忽略）: {e}")
+                logger.debug(f"释放 pipeline 引用时出现异常（可忽略）: {e}")
 
 
 # ---- 控制器 ----
@@ -332,25 +324,28 @@ class ClassifyDirectController(QObject):
 
         # ---- 新增：模型加载成功通知 ----
         if not self._model_loaded_notified and percent > 0:
-            # 获取当前模式名称
-            mode_text = self.page.combo_result_mode.currentText()
-            # 如果还没有结果，用当前选中的模式名称
-            if not mode_text or mode_text == "模式1（快速）":
-                # 快速模式不触发此通知
-                if self.current_mode_key == 'mode1':
-                    return
-                # 否则默认用标准模式
-                mode_display = "标准模式"
-            else:
-                mode_display = mode_text
+            # ---- 根据 current_mode_key 决定显示名称 ----
+            mode_display_map = {
+                'mode1': '快速模式',
+                'mode2': '标准模式',
+                'mode3': '严格模式',
+                'mode4': '复核模式',
+            }
+            mode_display = mode_display_map.get(self.current_mode_key, "标准模式")
+            # ------------------------------------------------
+
             FeedbackHelper.show_success(
                 self.parent,
                 f"模型加载成功，开始执行 {mode_display}"
             )
             self._model_loaded_notified = True
-        # ---------------------------------
 
     def _on_classify_finished(self, result):
+        # ---- 检查是否已被取消 ----
+        if not self.is_task_running:
+            logger.debug("_on_classify_finished: 任务已取消，忽略结果")
+            return
+        # --------------------------------
         self.is_task_running = False
         self.page.set_direct_buttons(True, False)
 
@@ -380,15 +375,6 @@ class ClassifyDirectController(QObject):
 
         self.current_worker = None
 
-        # ---- 新增：清理 GPU 资源 ----
-        try:
-            import torch
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-                torch.cuda.synchronize()
-        except:
-            pass
-
         # 刷新分析导出预览（由主窗口提供方法）
         if hasattr(self.parent, '_update_analysis_preview'):
             self.parent._update_analysis_preview()
@@ -403,17 +389,49 @@ class ClassifyDirectController(QObject):
     def _cancel_classify(self):
         worker = self.current_worker
         if worker and worker.isRunning():
+            # 1. 停止任务
             worker.stop_task()
             self.page.btn_cancel_classify.setEnabled(False)
+
+            # 2. 进度条显示"正在取消..."（使用现有的 setProgress 方法）
             self.page.classify_progress_bar.setProgress(0, "正在取消...")
-            if not worker.wait(3000):
-                logger.warning("取消超时，线程可能仍在运行")
-            self.page.classify_progress_bar.reset()
-            self.page.btn_classify.setEnabled(True)
+            # 可选：进度条文字也显示"正在取消..."
+            self.page.classify_progress_bar.setFormat("正在取消...")
+
+            # 3. 等待线程结束（15秒）
+            if not worker.wait(15000):
+                logger.warning("取消超时（15秒），线程可能仍在执行")
+                worker.wait(5000)
+
+            # 4. 断开信号连接
+            try:
+                worker.progress_signal.disconnect()
+                worker.finished_signal.disconnect()
+                worker.error_signal.disconnect()
+            except:
+                pass
+
+            # 5. 清理 GPU 资源
+            try:
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                    torch.cuda.synchronize()
+            except:
+                pass
+
+            # 6. 释放 Worker
+            worker.deleteLater()
             self.current_worker = None
             self.is_task_running = False
+
+            # 7. 恢复进度条
+            self.page.classify_progress_bar.setFormat("%p%")
+            self.page.classify_progress_bar.reset()
+            self.page.btn_classify.setEnabled(True)
             self.page.btn_enhanced.setEnabled(True)
             self._update_enhanced_button_state()
+
             FeedbackHelper.show_warn(self.parent, "已取消分类任务")
         else:
             logger.info("没有正在运行的任务可以取消")
@@ -650,12 +668,23 @@ class ClassifyDirectController(QObject):
         device_text = self.page.combo_device.currentText()
         device = "cuda" if "gpu" in device_text.lower() else ("cpu" if "cpu" in device_text.lower() else "auto")
 
-        pipeline = ClassifyPipeline(ClassifyMode.ENHANCED, model_name=model_name, device=device)
-        self.current_worker = EnhancedWorker(pipeline, file_list, is_independent=self.is_independent_mode4)
-        self.current_worker.progress_signal.connect(self._update_enhanced_progress)
-        self.current_worker.finished_signal.connect(self._on_enhanced_finished)
-        self.current_worker.error_signal.connect(self._on_enhanced_error)
-        self.current_worker.start()
+        pipeline = None
+        try:
+            pipeline = ClassifyPipeline(ClassifyMode.ENHANCED, model_name=model_name, device=device)
+            self.current_worker = EnhancedWorker(pipeline, file_list, is_independent=self.is_independent_mode4)
+            self.current_worker.progress_signal.connect(self._update_enhanced_progress)
+            self.current_worker.finished_signal.connect(self._on_enhanced_finished)
+            self.current_worker.error_signal.connect(self._on_enhanced_error)
+            self.current_worker.start()
+        except Exception as e:
+            logger.error(f"创建 EnhancedWorker 失败: {e}")
+            if pipeline:
+                pipeline._cleanup_audio_resources()
+            self.is_task_running = False
+            self.page.set_direct_buttons(True, False)
+            self.page.btn_enhanced.setEnabled(True)
+            self.page.classify_progress_bar.reset()
+            FeedbackHelper.show_error(self.parent, f"启动模式4失败: {str(e)}")
 
     def _update_enhanced_progress(self, percent, msg):
         self.page.classify_progress_bar.setProgress(percent, f"模式4复核 {percent}% - {msg}")
@@ -694,15 +723,6 @@ class ClassifyDirectController(QObject):
             self.enhanced_start_time = None
         else:
             FeedbackHelper.show_success(self.parent, "模式4复核完成")
-
-        # ---- 清理 GPU 资源 ----
-        try:
-            import torch
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
-                torch.cuda.synchronize()
-        except:
-            pass
 
         if hasattr(self.parent, '_update_analysis_preview'):
             self.parent._update_analysis_preview()

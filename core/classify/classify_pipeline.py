@@ -46,12 +46,16 @@ class ClassifyPipeline:
         logger.info("收到取消请求")
 
     def _cleanup_audio_resources(self):
-        """释放 audio_classifier 占用的 GPU 内存"""
+        """释放 audio_classifier 占用的 GPU 内存（完整清理）"""
         try:
             if self.audio_classifier:
                 if hasattr(self.audio_classifier, '_whisper_model'):
                     self.audio_classifier._whisper_model = None
                 self.audio_classifier = None
+
+            import gc
+            gc.collect()
+
             import torch
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
@@ -264,8 +268,33 @@ class ClassifyPipeline:
             self.audio_classifier.max_windows = orig_max_windows
             self.audio_classifier.instrumental_threshold = orig_instrumental_threshold
             self.audio_classifier.enable_transcribe = orig_enable_transcribe
-            self._cleanup_audio_resources()
-
+            # ---- 彻底清理 GPU 资源 ----
+            try:
+                if self.audio_classifier:
+                    # 1. 释放模型
+                    if hasattr(self.audio_classifier, '_whisper_model'):
+                        model = self.audio_classifier._whisper_model
+                        self.audio_classifier._whisper_model = None
+                        # 显式删除模型引用
+                        del model
+                    # 2. 调用 audio_classifier 自己的 cleanup
+                    if hasattr(self.audio_classifier, 'cleanup'):
+                        self.audio_classifier.cleanup()
+                    # 3. 删除 audio_classifier
+                    self.audio_classifier = None
+                # 4. 强制垃圾回收
+                import gc
+                gc.collect()
+                gc.collect()  # 两次确保
+                # 5. 清理 CUDA 缓存
+                import torch
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
+                    torch.cuda.synchronize()
+                    torch.cuda.ipc_collect()  # 收集跨进程内存
+            except Exception as e:
+                logger.debug(f"清理 GPU 资源时出现异常（可忽略）: {e}")
+            # ------------------------------------------------
         summary = ', '.join(f"{k}:{len(v)}" for k, v in result.items())
         logger.info(f"模式4复核完成，分布：{summary}")
         return result

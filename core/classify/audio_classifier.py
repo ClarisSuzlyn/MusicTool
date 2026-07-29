@@ -89,9 +89,59 @@ class AudioClassifier:
 
         # 激进规则（仅small模型生效）
         self.enable_aggressive_rules = (model_name == "small")
+        self._ffmpeg_patched = False  # ffmpeg无窗口补丁标记，全局仅执行一次
 
         self._deps_available = None
         self._dep_err_msg = ""
+
+        # ---- 设置 Whisper 临时文件目录（确保打包环境可写） ----
+        import tempfile
+        import os
+        import sys
+        logger.info(f"系统临时目录: {tempfile.gettempdir()}")
+        if getattr(sys, 'frozen', False):
+            user_temp = os.path.join(os.path.expanduser("~"), "AppData", "Local", "MusicTool", "Temp")
+            os.makedirs(user_temp, exist_ok=True)
+            os.environ["TMPDIR"] = user_temp
+            os.environ["TEMP"] = user_temp
+            os.environ["TMP"] = user_temp
+            os.environ["WHISPER_CACHE_DIR"] = user_temp
+            logger.info(f"Whisper 临时目录已设置: {user_temp}")
+        # --------------------------------
+
+    def test_transcribe(self, audio_path: str) -> dict:
+        """
+        测试转录功能是否正常
+        返回：{"success": True/False, "error": "错误信息", "text": "转录文本"}
+        """
+        import whisper
+        import sys
+        import traceback
+
+        try:
+            # 加载音频
+            audio = whisper.load_audio(audio_path)
+            sr = 16000
+
+            # 取前30秒
+            segment = audio[:30 * sr]
+            if len(segment) < sr * 2:
+                segment = audio
+
+            # 尝试转录
+            model = self._load_model()
+            result = model.transcribe(segment, language=None, verbose=False, fp16=True)
+            text = result.get("text", "").strip()
+
+            if text:
+                return {"success": True, "text": text, "error": ""}
+            else:
+                return {"success": False, "text": "", "error": "转录返回空文本"}
+
+        except Exception as e:
+            error_detail = traceback.format_exc()
+            logger.error(f"转录测试失败:\n{error_detail}")
+            return {"success": False, "text": "", "error": str(e)}
 
     def _check_deps(self) -> tuple[bool, str]:
         if self._deps_available is not None:
@@ -111,8 +161,57 @@ class AudioClassifier:
         else:
             self._deps_available = True
             self._dep_err_msg = ""
+            # 依赖检查通过后，执行一次 ffmpeg 无窗口补丁
+            self._patch_whisper_ffmpeg()
         logger.info(f"依赖检查：{'通过' if self._deps_available else '失败'}")
         return self._deps_available, self._dep_err_msg
+
+    def _patch_whisper_ffmpeg(self):
+        """
+        给 Whisper 打全局补丁：替换 ffmpeg 调用逻辑，彻底隐藏 Windows 控制台弹窗
+        全局仅执行一次，重复调用自动跳过
+        """
+        if self._ffmpeg_patched:
+            return
+
+        import whisper
+        import subprocess
+        import os
+        import numpy as np
+
+        def _load_audio_no_window(file: str, sr: int = whisper.audio.SAMPLE_RATE):
+            cmd = [
+                "ffmpeg",
+                "-i", file,
+                "-f", "wav",
+                "-acodec", "pcm_s16le",
+                "-ar", str(sr),
+                "-ac", "1",
+                "-loglevel", "error",  # 静默ffmpeg冗余输出，仅保留错误信息
+                "-",
+            ]
+            # Windows 下隐藏控制台窗口，非 Windows 系统忽略该参数
+            creation_flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                creationflags=creation_flags,
+            )
+            out, err = proc.communicate()
+            if proc.returncode != 0:
+                err_msg = err.decode("utf-8", errors="ignore").strip()
+                raise RuntimeError(f"ffmpeg 解码失败: {err_msg}")
+            # 跳过44字节标准WAV头，读取PCM音频数据
+            audio_np = np.frombuffer(out, dtype=np.int16, offset=44).flatten().astype(np.float32) / 32768.0
+            return audio_np
+
+        # 同时替换两个引用，确保模块内、顶层调用路径全部生效
+        whisper.audio.load_audio = _load_audio_no_window
+        whisper.load_audio = _load_audio_no_window
+
+        self._ffmpeg_patched = True
+        logger.info("✅ Whisper ffmpeg 无窗口补丁已生效")
 
     def _get_device(self):
         """根据用户选择或自动检测返回设备字符串"""
@@ -410,6 +509,16 @@ class AudioClassifier:
                     best_conf >= self.transcribe_threshold and
                     best_lang != "unknown" and best_lang in self.main_langs):
                 logger.info("  触发转录校验（多窗口）")
+
+                # ---- 如果这是第一次转录，执行测试检查 ----
+                if not hasattr(self, '_transcribe_tested'):
+                    test_result = self.test_transcribe(audio_path)
+                    self._transcribe_tested = True
+                    if not test_result["success"]:
+                        logger.error(f"转录功能不可用，原因: {test_result['error']}")
+                        # 继续执行，不阻塞分类
+                # --------------------------------
+
                 candidates = [(conf, lang, off) for lang, conf, _, off in window_results if
                               conf >= self.transcribe_threshold]
                 candidates.sort(key=lambda x: x[0], reverse=True)

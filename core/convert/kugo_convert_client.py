@@ -3,33 +3,20 @@ import sys
 import subprocess
 import psutil
 from core.utils.logger_config import get_logger
+from core.utils.path_utils import get_resource_path
 
 logger = get_logger(__name__)
 
 
-# ============================================================
-# 资源路径适配函数（与 main.py 保持一致）
-# ============================================================
-def get_resource_path(relative_path: str) -> str:
-    """获取资源的绝对路径，兼容开发环境和 PyInstaller 打包环境"""
-    if getattr(sys, 'frozen', False):
-        base_path = sys._MEIPASS
-    else:
-        # 开发环境：当前文件在 core/convert/ 下，向上三级到项目根目录
-        base_path = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    return os.path.join(base_path, relative_path)
-
-
 class KugoConvertClient:
     def __init__(self):
-        # ---- 使用 get_resource_path 获取工具路径 ----
+        # ---- 使用统一的 get_resource_path ----
         self.tool_root = get_resource_path("tools/kugo_convert")
         self.hta_path = os.path.join(self.tool_root, "start.hta")
         self.exe_path = os.path.join(self.tool_root, "backend", "bin", "kugo-converter.exe")
         self.ffmpeg_path = os.path.join(self.tool_root, "tools", "ffmpeg.exe")
         self.port = 8080
 
-        # ---- 日志输出，便于调试 ----
         logger.info(f"Kugo转换工具根目录: {self.tool_root}")
         logger.info(f"HTA文件路径: {self.hta_path}")
         logger.info(f"EXE文件路径: {self.exe_path}")
@@ -69,7 +56,6 @@ class KugoConvertClient:
         logger.info(f"执行命令: mshta.exe {self.hta_path}")
         logger.info(f"工作目录: {self.tool_root}")
 
-        # 检查 hta 文件是否存在
         if not os.path.exists(self.hta_path):
             logger.error(f"HTA文件不存在: {self.hta_path}")
             return False, f"HTA文件不存在: {self.hta_path}"

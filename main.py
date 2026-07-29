@@ -1,24 +1,44 @@
 import sys
 import os
 import logging
-
+# ============================================================
+# 0. 打包环境兼容性补丁（必须在导入任何库之前）
+# ============================================================
+if getattr(sys, 'frozen', False):
+    # 1. 禁用 tqdm 进度条
+    os.environ["TQDM_DISABLE"] = "1"
+    # 2. 补丁 sys.stdout/sys.stderr（防止 tqdm 写入 None）
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, 'w')
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, 'w')
+    # 3. 禁用 tokenizers 并行，避免多线程问题
+    os.environ["TOKENIZERS_PARALLELISM"] = "false"
+# ============================================================
 # ============================================================
 # 1. 资源路径适配函数（必须放在最前面）
 # ============================================================
 def get_resource_path(relative_path: str) -> str:
     """
     获取资源的绝对路径，兼容开发环境和 PyInstaller 打包环境。
-    开发环境：返回项目根目录下的相对路径
-    打包环境：返回 sys._MEIPASS 临时目录下的路径
+    查找优先级：
+        1. exe 同级目录（用户手动复制）
+        2. _internal/ 目录（打包进去的）
+        3. 开发环境项目根目录
     """
     if getattr(sys, 'frozen', False):
-        # 打包后：资源在 sys._MEIPASS 目录下
-        base_path = sys._MEIPASS
+        # ---- 打包环境 ----
+        # 1. 先尝试 exe 同级目录
+        exe_dir = os.path.dirname(sys.executable)
+        exe_path = os.path.join(exe_dir, relative_path)
+        if os.path.exists(exe_path):
+            return exe_path
+        # 2. 再从 _internal/ 找
+        return os.path.join(sys._MEIPASS, relative_path)
     else:
-        # 开发环境：使用当前文件所在目录
+        # ---- 开发环境 ----
         base_path = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(base_path, relative_path)
-
+        return os.path.join(base_path, relative_path)
 
 # ============================================================
 # 2. 防御性环境变量（在导入任何 Qt 模块之前）
@@ -28,23 +48,54 @@ os.environ["QT_QUICK_BACKEND"] = "software"
 os.environ["QT_XCB_GL_INTEGRATION"] = "none"
 
 # ============================================================
+# 2.5 打包环境：设置临时目录（解决 Whisper 转录写入问题）
+# ============================================================
+# ---- 打包环境：禁用 tqdm 进度条 ----
+if getattr(sys, 'frozen', False):
+    os.environ["TQDM_DISABLE"] = "1"
+    # 同时补丁 sys.stdout，防止其他库的类似问题
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, 'w')
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, 'w')
+if getattr(sys, 'frozen', False):
+    import tempfile
+    import os
+    # 使用用户目录下的临时缓存
+    user_temp = os.path.join(os.path.expanduser("~"), "AppData", "Local", "MusicTool", "Temp")
+    os.makedirs(user_temp, exist_ok=True)
+    os.environ["TMPDIR"] = user_temp
+    os.environ["TEMP"] = user_temp
+    os.environ["TMP"] = user_temp
+    os.environ["WHISPER_CACHE_DIR"] = user_temp
+    # 打印日志（使用 print 因为日志系统可能尚未初始化）
+    print(f"[启动] 临时目录已设置: {user_temp}")
+else:
+    print("[启动] 开发环境，临时目录使用系统默认")
+# ============================================================
+
+# ============================================================
 # 3. 添加 tools 目录到 PATH（让 whisper 能找到 ffmpeg.exe）
 # ============================================================
-current_dir = os.path.dirname(os.path.abspath(__file__))
 
-# 使用 get_resource_path 获取 tools 目录（适配打包环境）
+# 使用 get_resource_path 获取 tools 目录（优先查 exe 同级）
 tools_dir = get_resource_path("tools")
-if os.path.exists(tools_dir):
+if os.path.exists(tools_dir) and tools_dir not in os.environ.get("PATH", ""):
     os.environ["PATH"] = tools_dir + os.pathsep + os.environ.get("PATH", "")
-    # 同时将 tools 目录下的子目录也加入 PATH（如 kugo_convert/tools）
-    kugo_ffmpeg_dir = os.path.join(tools_dir, "kugo_convert", "tools")
-    if os.path.exists(kugo_ffmpeg_dir):
-        os.environ["PATH"] = kugo_ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
-else:
-    # 如果 tools 目录不存在，尝试从当前目录查找（开发环境 fallback）
-    fallback_tools = os.path.join(current_dir, "tools")
-    if os.path.exists(fallback_tools):
+    print(f"[PATH] 已添加: {tools_dir}")
+
+# 同时添加 kugo_convert/tools 目录（解密工具自带的 ffmpeg）
+kugo_ffmpeg_dir = get_resource_path("tools/kugo_convert/tools")
+if os.path.exists(kugo_ffmpeg_dir) and kugo_ffmpeg_dir not in os.environ.get("PATH", ""):
+    os.environ["PATH"] = kugo_ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
+    print(f"[PATH] 已添加: {kugo_ffmpeg_dir}")
+
+# 如果都找不到，尝试从当前目录查找（开发环境 fallback）
+if not os.path.exists(tools_dir):
+    fallback_tools = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tools")
+    if os.path.exists(fallback_tools) and fallback_tools not in os.environ.get("PATH", ""):
         os.environ["PATH"] = fallback_tools + os.pathsep + os.environ.get("PATH", "")
+        print(f"[PATH] 已添加(备选): {fallback_tools}")
 
 # ============================================================
 # 4. 高DPI适配（必须在导入 Qt 模块之前设置）
