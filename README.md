@@ -299,7 +299,7 @@ MusicTool/
 - 纯音乐判定无法做到 100%：带人声采样/念白的器乐、气声演唱、超短片段仍可能误判，建议用「人工审核」兜底。
 - 文件名只有汉字时（如日文歌名全汉字）无法仅凭文件名区分中/日，必须跑音频模式。
 - 中文（普通话/粤语）、日语、韩语之外的语种统一归入「其他语种」，不细分。
-- 已提供 **Lite 便携 zip（约 67 MB）** 与 **安装程序（约 50 MB）**；见 [GitHub Releases](https://github.com/ClarisSuzlyn/MusicTool/releases)。安装包只带 FFmpeg，不含模型/CUDA；首次音频分类时按提示下载模型。
+- 已提供 **Lite 便携 zip（约 67 MB）** 与 **安装程序（约 50 MB）**；见 [GitHub Releases](https://github.com/ClarisSuzlyn/MusicTool/releases)。安装包只带 FFmpeg，不含 torch/Whisper/模型/CUDA；文件名速判、扫描、歌单、转码可用，音频语种识别需要后续的 ML 增强包（或开发者自行安装 requirements-ml）。
 
 ## 许可
 
