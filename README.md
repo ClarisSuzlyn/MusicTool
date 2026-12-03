@@ -18,7 +18,7 @@
 
 - PySide6 + qfluentwidgets + QSS 手写界面，样式分散、难以做出现代视觉效果；
 - 9 个 controller 里堆业务逻辑，`classify_direct.py` 单文件 35 KB，界面与算法互相耦合；
-- 捆绑约 230 MB 的第三方酷狗/FFmpeg 二进制，`ui/common/index.html` 还有 283 KB 与项目无关的「3D 太阳系」死代码；
+- 捆绑约 230 MB 的第三方酷狗/FFmpeg 二进制，`ui/common/index.html` ；
 - 打包后配置写入 `_MEIPASS` 临时目录，重启即丢；
 - 若干确凿 bug：源码中文字符串被双重编码成乱码（`未知歌手` 永远匹配不上）、CPU 上强制 `fp16=True`、检查模型存在时触发下载、分类结束后把引擎置空再访问等。
 
@@ -179,6 +179,8 @@ python -m venv .venv
 需要这些时按文档安装或下载，放到本地对应目录即可。
 
 GitHub 的 `@项目名` 只是提及用户/组织，**不会自动拉取代码或 release**。正确做法是文档链接 + 包管理器依赖 + 官方 Releases（需要源码复用时用 submodule/fork）。本项目的第三方来源、许可证和感谢名单见 [`docs/CREDITS.md`](docs/CREDITS.md)；上游工具的版本与更新方式见 [`docs/UPSTREAMS.md`](docs/UPSTREAMS.md)。
+
+打包与分发体积方案见 [`docs/PACKAGING.md`](docs/PACKAGING.md)。
 
 ## 项目结构
 

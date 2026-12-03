@@ -44,7 +44,7 @@ if singer == "未知歌手":   # 永远不会成立
 
 ### 9. 工程与 UI 的“臃肿”
 
-- `ui/common/index.html` 283 KB，内容是与音乐无关的「3D 太阳系」演示，还引用了不存在的 `vendor/`；
+- `ui/common/index.html` 283 KB，内容与本项目无关，还引用了不存在的 `vendor/`（该文件已删除）；
 - 旧 `tools/` 曾捆绑约 230 MB 第三方二进制（酷狗转换器、第二个 ffmpeg、导出器）；重写版只保留一个 `ffmpeg.exe`，酷狗相关程序已移到 `legacy/tools-kugou/`；
 - 业务散落在 9 个 controller，`classify_direct.py` 35 KB，UI 与算法互相调用；
 - 依赖钉死 `torch==2.2.0` 与 Python 3.12 兼容性差；
