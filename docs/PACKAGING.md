@@ -11,6 +11,8 @@
 
 > 体积按 Windows x64、Python 3.12、PyInstaller `onedir` 估算，实际随依赖版本浮动。
 
+> **Lite 包不含 torch / openai-whisper / 模型**：文件名速判、扫描、歌单、转码可用；音频语种识别需要后续的 ML 增强包，或在有 Python 的环境按 `requirements-ml.txt` 安装。
+
 ## 为什么本机是 4–5 GB
 
 - `.venv` 里的 CUDA 版 PyTorch 占大头（安装后 2–4 GB）；
