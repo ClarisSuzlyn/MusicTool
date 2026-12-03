@@ -168,7 +168,7 @@ class JobManager:
 
     def pause(self, job_id: str) -> bool:
         job = self._jobs.get(job_id)
-        if not job or job.status not in ("queued", "running") or job.kind not in ("model", "classify"):
+        if not job or job.status not in ("queued", "running") or job.kind not in ("model", "classify", "tool"):
             return False
         job.pause.set()
         job.log("任务已暂停")
@@ -176,7 +176,7 @@ class JobManager:
 
     def resume(self, job_id: str) -> bool:
         job = self._jobs.get(job_id)
-        if not job or job.status not in ("queued", "running") or job.kind not in ("model", "classify"):
+        if not job or job.status not in ("queued", "running") or job.kind not in ("model", "classify", "tool"):
             return False
         job.pause.clear()
         job.log("任务继续")

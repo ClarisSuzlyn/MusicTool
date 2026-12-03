@@ -1,4 +1,4 @@
-"""Local HTTP server: JSON API + static web UI."""
+﻿"""Local HTTP server: JSON API + static web UI."""
 from __future__ import annotations
 
 import json
@@ -274,6 +274,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(api.scan_encrypted(self._body()))
         if path == "/api/tools/stop" and method == "POST":
             return self._json(api.stop_tool(self._body()))
+        if path == "/api/tools/download" and method == "POST":
+            return self._json(api.download_tool(self._body()))
         if path == "/api/app/quit" and method == "POST":
             return self._json(api.quit())
         if path == "/api/settings" and method == "GET":
@@ -355,4 +357,5 @@ class MusicServer:
             self.httpd.server_close()
         if self.thread and self.thread.is_alive():
             self.thread.join(timeout=2)
+
 

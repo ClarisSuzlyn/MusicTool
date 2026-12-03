@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 
 import pytest
 
@@ -29,6 +29,7 @@ def test_list_tools_detects_bundled_binaries(tmp_path: Path, monkeypatch):
     exp.mkdir()
     (exp / "kugou-exporter-win-v1.1.1.exe").write_bytes(b"x")
     monkeypatch.setattr(toolbox, "TOOLS_DIR", tmp_path)
+    monkeypatch.setattr(toolbox, "user_tools_dir", lambda: tmp_path)
 
     data = toolbox.list_tools(DEFAULT_SETTINGS)
     by_key = {item["key"]: item for item in data["items"]}
@@ -43,3 +44,49 @@ def test_list_tools_detects_bundled_binaries(tmp_path: Path, monkeypatch):
 def test_launch_unknown_tool_raises():
     with pytest.raises(KeyError):
         toolbox.launch_tool(DEFAULT_SETTINGS, "nope")
+
+def test_download_tool_streams_to_subdir(tmp_path: Path, monkeypatch):
+    payload = b"fake-binary"
+    fake_tool = {
+        "key": "fake_tool",
+        "name": "Fake",
+        "label": "Fake Tool",
+        "repo": "https://example.invalid",
+        "license": "MIT",
+        "pinned": "v1",
+        "latest": "v1",
+        "kind": "gui",
+        "description": "",
+        "notes": "",
+        "formats": [],
+        "subdir": "fake",
+        "pattern": r".*\.exe$",
+        "download_url": "https://example.invalid/fake.exe",
+        "asset_name": "fake.exe",
+        "expected_size": len(payload),
+    }
+
+    class Response:
+        headers = {"Content-Length": str(len(payload))}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, _size):
+            nonlocal payload
+            chunk, payload = payload, b""
+            return chunk
+
+    monkeypatch.setattr(toolbox, "TOOL_DEFS", [fake_tool])
+    monkeypatch.setattr(toolbox, "TOOLS_DIR", tmp_path)
+    monkeypatch.setattr(toolbox, "user_tools_dir", lambda: tmp_path)
+    monkeypatch.setattr(toolbox, "urlopen", lambda *a, **k: Response())
+
+    result = toolbox.download_tool(DEFAULT_SETTINGS, "fake_tool")
+
+    assert Path(result["path"]) == tmp_path / "fake" / "fake.exe"
+    assert Path(result["path"]).read_bytes() == b"fake-binary"
+

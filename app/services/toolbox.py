@@ -15,6 +15,7 @@ them, and can inventory encrypted files so the UI can hand them over.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -24,8 +25,9 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
+from urllib.request import Request, urlopen
 
-from ..config import TOOLS_DIR, app_home
+from ..config import TOOLS_DIR, app_home, user_tools_dir
 
 log = logging.getLogger("musictool.tools")
 
@@ -91,6 +93,10 @@ TOOL_DEFS: list[dict[str, Any]] = [
         "formats": ["KGG", "KGM", "KGMA", "VPR", "NCM", "KWM", "MFLAC", "MGG", "QMC"],
         "subdir": "kugo-converter",
         "pattern": r"Kugo-Music-Converter.*\.exe$",
+        "download_url": "https://github.com/skxxxkx666/Kugo-Music-Converter/releases/download/v0.6.1/Kugo-Music-Converter-v0.6.1-windows-amd64.exe",
+        "asset_name": "Kugo-Music-Converter-v0.6.1-windows-amd64.exe",
+        "expected_size": 48712192,
+        "sha256": "0074f68e56786f2cc6097d41712917217f45d55ce3d722e81cd8b1e6028c29fc",
     },
     {
         "key": "kugou_exporter",
@@ -107,6 +113,9 @@ TOOL_DEFS: list[dict[str, Any]] = [
         "formats": ["XiaoMusic", "JSON", "CSV"],
         "subdir": "kugou-exporter",
         "pattern": r"kugou-exporter.*\.exe$",
+        "download_url": "https://github.com/Steven-Qiang/kugou-exporter/releases/download/v1.1.1/kugou-exporter-win-v1.1.1.exe",
+        "asset_name": "kugou-exporter-win-v1.1.1.exe",
+        "expected_size": 30201294,
     },
     {
         "key": "gomusic",
@@ -125,21 +134,126 @@ TOOL_DEFS: list[dict[str, Any]] = [
 ]
 
 
+def _human_size(value: float) -> str:
+    for unit in ("B", "KB", "MB", "GB"):
+        if abs(value) < 1024 or unit == "GB":
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return f"{value:.1f} GB"
+
+
+def download_tool(
+    settings: dict[str, Any],
+    key: str,
+    progress=None,
+    cancel: threading.Event | None = None,
+    pause: threading.Event | None = None,
+) -> dict[str, Any]:
+    """Download the pinned upstream binary into tools/<subdir>/.
+
+    Supports Range resume via a ``.part`` file, pause and cancel.  The caller
+    is responsible for running this in a background job.
+    """
+    tool = next((t for t in TOOL_DEFS if t["key"] == key), None)
+    if tool is None:
+        raise KeyError(f"未知工具：{key}")
+    url = str(tool.get("download_url") or "")
+    if not url:
+        raise ValueError(f"{tool['label']} 需要到上游仓库手动下载")
+    asset = str(tool.get("asset_name") or Path(url).name)
+    subdir = user_tools_dir() / str(tool.get("subdir") or key)
+    subdir.mkdir(parents=True, exist_ok=True)
+    target = subdir / asset
+    expected = int(tool.get("expected_size") or 0)
+
+    if target.is_file():
+        if not expected or target.stat().st_size == expected:
+            return {"path": str(target), "size": target.stat().st_size, "cached": True}
+
+    part = target.with_name(target.name + ".part")
+    if target.is_file() and not part.exists():
+        target.replace(part)
+
+    offset = part.stat().st_size if part.is_file() else 0
+    if expected and offset > expected:
+        part.unlink(missing_ok=True)
+        offset = 0
+    if expected and offset == expected:
+        os.replace(part, target)
+        return {"path": str(target), "size": expected, "cached": False}
+
+    headers = {"User-Agent": "MusicTool/3.0"}
+    if offset:
+        headers["Range"] = f"bytes={offset}-"
+    request = Request(url, headers=headers)
+    started = time.time()
+    downloaded = offset
+    total = expected
+    try:
+        with urlopen(request, timeout=60) as response:
+            length = int(response.headers.get("Content-Length") or 0)
+            if not total:
+                total = offset + length
+            mode = "ab" if offset else "wb"
+            with open(part, mode) as handle:
+                while True:
+                    if cancel is not None and cancel.is_set():
+                        raise InterruptedError("下载已取消")
+                    if pause is not None and pause.is_set():
+                        while pause.is_set():
+                            if cancel is not None and cancel.is_set():
+                                raise InterruptedError("下载已取消")
+                            time.sleep(0.2)
+                    chunk = response.read(256 * 1024)
+                    if not chunk:
+                        break
+                    handle.write(chunk)
+                    downloaded += len(chunk)
+                    elapsed = max(0.1, time.time() - started)
+                    speed = downloaded / elapsed
+                    percent = 0 if not total else min(99, max(1, int(downloaded * 100 / total)))
+                    detail = f"{_human_size(downloaded)} / {_human_size(total)} · {_human_size(speed)}/s"
+                    if progress:
+                        progress(percent, 100, detail)
+    except InterruptedError:
+        part.unlink(missing_ok=True)
+        raise
+    except Exception:
+        # keep .part for a later resume
+        raise
+
+    if expected and part.stat().st_size != expected:
+        raise ValueError(f"下载不完整：{part.stat().st_size} / {expected} 字节")
+    if tool.get("sha256"):
+        digest = hashlib.sha256()
+        with open(part, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest().lower() != str(tool["sha256"]).lower():
+            part.unlink(missing_ok=True)
+            raise ValueError("SHA-256 校验失败，请重新下载")
+    os.replace(part, target)
+    return {"path": str(target), "size": target.stat().st_size, "cached": False}
+
+
 def _find_binary(tool: dict[str, Any], settings: dict[str, Any]) -> Path | None:
     override = str((settings.get("tools") or {}).get(f"{tool['key']}_path") or "").strip()
     if override:
         path = Path(override).expanduser()
         if path.is_file():
             return path
-    subdir = TOOLS_DIR / tool.get("subdir", "")
-    if subdir.is_dir():
-        matches = sorted(
-            (p for p in subdir.iterdir() if p.is_file() and re.search(tool["pattern"], p.name, re.I)),
-            key=lambda p: p.stat().st_mtime,
-            reverse=True,
+    matches: list[Path] = []
+    for base in (user_tools_dir(), TOOLS_DIR):
+        subdir = base / tool.get("subdir", "")
+        if not subdir.is_dir():
+            continue
+        matches.extend(
+            p for p in subdir.iterdir()
+            if p.is_file() and not p.name.endswith(".part")
+            and re.search(tool["pattern"], p.name, re.I)
         )
-        if matches:
-            return matches[0]
+    if matches:
+        return max(matches, key=lambda p: p.stat().st_mtime)
     return None
 
 
@@ -189,6 +303,9 @@ def list_tools(settings: dict[str, Any]) -> dict[str, Any]:
             "version": "",
             "url": tool.get("url", ""),
             "running": False,
+            "can_download": bool(tool.get("download_url")),
+            "download_size": int(tool.get("expected_size") or 0),
+            "partial_bytes": 0,
         }
         if tool["kind"] == "link":
             item["installed"] = True
@@ -199,6 +316,10 @@ def list_tools(settings: dict[str, Any]) -> dict[str, Any]:
                 item["path"] = str(path)
                 item["version"] = _version_from_name(path) or tool["pinned"]
                 item["size"] = path.stat().st_size
+            if tool.get("download_url"):
+                part = user_tools_dir() / str(tool.get("subdir") or tool["key"]) / (str(tool.get("asset_name")) + ".part")
+                if part.is_file():
+                    item["partial_bytes"] = part.stat().st_size
         process = _PROCS.get(tool["key"])
         running = bool(process and process.poll() is None)
         if not running and tool["kind"] == "web":

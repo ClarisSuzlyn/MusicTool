@@ -16,7 +16,7 @@ from .config import (
 from .classify.engine import engine_status
 from .classify.langs import LANGUAGE_DISPLAY
 from .classify.name_rules import classify_name
-from .classify.pipeline import MODE_HINTS, MODE_LABELS, BusyError, ClassifyPipeline, JobManager
+from .classify.pipeline import MODE_HINTS, MODE_LABELS, BusyError, ClassifyPipeline, Job, JobManager
 from . import dialogs
 from .library import cached_cover, iter_audio_files, scan, track_id
 from .store import Store
@@ -550,6 +550,28 @@ class Api:
             raise ValueError("请选择要扫描的目录")
         return toolbox_service.scan_encrypted(folder)
 
+    def download_tool(self, payload: dict[str, Any]) -> dict[str, Any]:
+        key = str((payload or {}).get("key") or "").strip()
+        if not key:
+            raise ValueError("缺少工具标识")
+        tool = next((t for t in toolbox_service.TOOL_DEFS if t["key"] == key), None)
+        if tool is None:
+            raise KeyError(f"未知工具：{key}")
+        if not tool.get("download_url"):
+            raise ValueError("该工具没有可直接下载的 Windows 二进制")
+        title = f"下载工具 {tool['label']}"
+
+        def worker(job: Job) -> dict[str, Any]:
+            settings = self.settings()
+            return toolbox_service.download_tool(
+                settings, key,
+                progress=lambda done, total, detail: job.progress(done, total, detail, detail),
+                cancel=job.cancel,
+                pause=job.pause,
+            )
+
+        return self.jobs.start("tool", title, total=100, worker=worker).to_dict()
+
     # -------------------------------------------------------------- settings
     def update_settings(self, patch: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(patch, dict):
@@ -595,6 +617,7 @@ class Api:
         for key in ("kugo_converter_path", "kugou_exporter_path", "gomusic_url"):
             tools[key] = str(tools.get(key) or "").strip()
         return settings
+
 
 
 

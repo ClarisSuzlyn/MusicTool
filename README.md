@@ -37,7 +37,7 @@
 | 歌单生成 | 直接读取一个音乐文件夹（不需要入库），按「歌手 - 歌名 / 歌名 - 歌手 / 只要歌名 / 自定义模板」生成列表，导出 TXT / CSV / Excel / Word / Markdown，可选 1. 2. 序号、保留扩展名、读标签、去重；预览不限 300 首 |
 | 歌单工具 | 与文件夹/TXT 歌单比对，或让两个自选歌单互比（可导入 txt/m3u）；可把匹配到的文件一键提取到新目录并按模板重命名；按语种/歌手/批次复制或移动 |
 | 格式转换 | FFmpeg 批量转 MP3 / FLAC / WAV / M4A / OPUS / OGG；来源可选「音乐库选中」或任意本地文件夹（不必先入库），可保留目录结构 |
-| 解码工具箱 | 检测并启动 Kugo-Music-Converter / kugou-exporter / GoMusic；盘点 .kgm / .kgg / .ncm / .mflac 等加密文件 |
+| 解码工具箱 | 检测并启动 Kugo-Music-Converter / kugou-exporter / GoMusic；支持在应用内下载/续传/校验工具，盘点 .kgm / .kgg / .ncm / .mflac 等加密文件 |
 | 数据报告 | 语种分布、置信度分段、人工修正准确率、CSV / JSON / Markdown 导出 |
 | 设置 | 目录、输出、模型、阈值、语种与规则、外观；保存即生效并生成新的分类签名 |
 | 主题 | 深色 Aurora（默认）/ 浅色 Paper 两套主题，标题栏日月按钮切换并记忆选择 |
@@ -249,6 +249,8 @@ MusicTool/
 
 旧版的酷狗解密和歌单导出依赖三个开源项目。新版没有把它们的代码复制进来（Go/Wails 体积大，且 KGG 解密是 GPL 代码），而是做了「检测 + 启动器 + 加密文件盘点」，在「解码工具箱」页面统一管理：
 
+未安装时卡片上会显示「下载」：程序自动创建 `%APPDATA%\MusicTool\tools\` 并下载固定版本，支持断点续传、暂停/继续、取消和 SHA-256 校验。GitHub 直连慢时请开启代理/VPN，也可以手动把 EXE 放进对应目录。
+
 | 工具 | 版本 / 形态 | 用途 | 集成方式 |
 | --- | --- | --- | --- |
 | [Kugo-Music-Converter](https://github.com/skxxxkx666/Kugo-Music-Converter) | v0.6.1 · GPL-3.0 · 单 EXE | KGG/KGM/KGMA/VPR/NCM/KWM/MFLAC/MGG/QMC 解密转码 | 启动桌面程序（`tools/kugo-converter/`） |
@@ -273,7 +275,7 @@ MusicTool/
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-覆盖：文件名规则、文字系统统计、多窗口聚合/纯音乐决策、歌单比对、歌单生成/导出/双歌单互比/按歌单提取、任意文件夹转换、SQLite 人工修正优先级、独立人工分类库（含清空音乐库后保留、分类短路）、任务历史清理、扫描缺失标记、分拣目标路径、解码工具箱检测与加密文件盘点、原生目录对话框、HTTP keep-alive 请求体、模型目录与下载校验（53 个用例）。
+覆盖：文件名规则、文字系统统计、多窗口聚合/纯音乐决策、歌单比对、歌单生成/导出/双歌单互比/按歌单提取、任意文件夹转换、SQLite 人工修正优先级、独立人工分类库（含清空音乐库后保留、分类短路）、任务历史清理、扫描缺失标记、分拣目标路径、解码工具箱检测与加密文件盘点、原生目录对话框、HTTP keep-alive 请求体、模型目录与下载校验（54 个用例）。
 
 真实音乐库（1,082 首、26 GB）的扫描与文件名速判结果见 [`docs/REAL-TEST.md`](docs/REAL-TEST.md)：
 
@@ -297,7 +299,7 @@ MusicTool/
 - 纯音乐判定无法做到 100%：带人声采样/念白的器乐、气声演唱、超短片段仍可能误判，建议用「人工审核」兜底。
 - 文件名只有汉字时（如日文歌名全汉字）无法仅凭文件名区分中/日，必须跑音频模式。
 - 中文（普通话/粤语）、日语、韩语之外的语种统一归入「其他语种」，不细分。
-- 未做安装包；`python main.py` 即用。需要单文件分发时可自行用 PyInstaller 打包，并确保 `web/`、`tools/ffmpeg.exe` 作为数据目录随包。
+- 已提供 **Lite 便携 zip（约 67 MB）** 与 **安装程序（约 50 MB）**；见 [GitHub Releases](https://github.com/ClarisSuzlyn/MusicTool/releases)。安装包只带 FFmpeg，不含模型/CUDA；首次音频分类时按提示下载模型。
 
 ## 许可
 

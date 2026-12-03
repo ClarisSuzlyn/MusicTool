@@ -1,9 +1,11 @@
 // Decryption toolbox: launches the upstream open-source desktop tools.
 import { $, api, esc, icon, fmt, toast, chooseFolder } from '../util.js';
+import { state, on } from '../store.js';
 
 let data = null;
 let scan = null;
 let cleanup = null;
+let jobsOff = null;
 
 function openExternal(url) {
   if (!url) return;
@@ -28,6 +30,34 @@ function sizeText(bytes) {
   return bytes ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : '';
 }
 
+function activeToolJob(tool) {
+  return (state.jobs || []).find((job) => job.kind === 'tool'
+    && job.status !== 'done' && job.status !== 'cancelled' && job.status !== 'error'
+    && String(job.title || '').endsWith(tool.label));
+}
+
+function toolProgressHtml(tool) {
+  const job = activeToolJob(tool);
+  if (!job) {
+    if (tool.can_download && !tool.installed && tool.partial_bytes > 0) {
+      return `<div class="tool-progress"><span class="dim">已下载 ${fmt.bytes(tool.partial_bytes)} / ${fmt.bytes(tool.download_size)}</span></div>`;
+    }
+    return '';
+  }
+  const percent = job.paused ? Math.max(1, job.percent || 1) : (job.percent || 0);
+  return `<div class="tool-progress">
+    <div class="row" style="justify-content:space-between;gap:8px">
+      <span class="small">${icon('download')} ${esc(job.paused ? '已暂停' : job.status === 'queued' ? '排队中' : '正在下载')} ${percent}%</span>
+      <span class="small dim">${esc(job.current || job.message || '')}</span>
+    </div>
+    <div class="progress-line ${percent <= 0 && !job.paused ? 'indeterminate' : ''}" style="margin:6px 0"><i style="width:${percent}%"></i></div>
+    <div class="row" style="gap:6px">
+      <button class="btn btn-ghost btn-sm" data-act="tool-pause" data-id="${job.id}" data-paused="${job.paused ? '1' : '0'}">${job.paused ? '继续' : '暂停'}</button>
+      <button class="btn btn-ghost btn-sm" data-act="tool-cancel" data-id="${job.id}">取消</button>
+    </div>
+  </div>`;
+}
+
 function toolCard(tool) {
   const ready = tool.installed;
   const kindLabel = tool.kind === 'link' ? '在线' : tool.kind === 'web' ? '本地 Web' : '桌面程序';
@@ -44,7 +74,10 @@ function toolCard(tool) {
     }
     actions.push(`<button class="btn btn-ghost btn-sm" data-act="tool-folder" data-path="${esc(tool.path)}">${icon('folder')}打开目录</button>`);
   } else {
-    actions.push(`<button class="btn btn-soft btn-sm" data-act="tool-repo" data-url="${esc(tool.repo)}">${icon('open')}查看 Releases</button>`);
+    if (tool.can_download) {
+      actions.push(`<button class="btn btn-primary btn-sm" data-act="tool-download" data-key="${tool.key}">${icon('download')}${tool.partial_bytes > 0 ? '继续下载' : '下载'}</button>`);
+    }
+    actions.push(`<button class="btn btn-soft btn-sm" data-act="tool-repo" data-url="${esc(tool.repo)}">${icon('open')}下载页</button>`);
   }
   actions.push(`<button class="btn btn-ghost btn-sm" data-act="tool-repo" data-url="${esc(tool.repo)}">${icon('open')}GitHub</button>`);
 
@@ -61,6 +94,7 @@ function toolCard(tool) {
     <p class="tool-desc">${esc(tool.description)}</p>
     <div class="tool-chips">${tool.formats.map((f) => `<span class="chip chip-ghost">${esc(f)}</span>`).join('')}</div>
     <p class="tool-notes">${esc(tool.notes)}</p>
+    ${toolProgressHtml(tool)}
     <div class="tool-actions">${actions.join('')}</div>
   </article>`;
 }
@@ -99,6 +133,14 @@ function body() {
       </div>
       <div class="page-actions">
         <button class="btn btn-ghost" data-act="tools-refresh">${icon('refresh')}重新检测</button>
+      </div>
+    </div>
+
+    <div class="notice warn">
+      ${icon('download')}
+      <div>
+        <strong>工具需要时可在线下载</strong>
+        <span>GitHub 下载慢或失败时，请开启代理/VPN 后重试；也可以手动下载后放到 <code>tools/kugo-converter/</code> 或 <code>tools/kugou-exporter/</code>。下载器支持暂停和断点续传。</span>
       </div>
     </div>
 
@@ -178,6 +220,36 @@ async function pickScan() {
   }
 }
 
+
+async function downloadTool(key) {
+  try {
+    await api('/api/tools/download', { method: 'POST', body: { key } });
+    toast('已开始下载，可在卡片里查看进度');
+    await load();
+  } catch (err) {
+    toast(err.message, { kind: 'err' });
+  }
+}
+
+async function toggleToolJob(id, paused) {
+  try {
+    await api(`/api/jobs/${id}/${paused ? 'resume' : 'pause'}`, { method: 'POST', body: {} });
+    toast(paused ? '继续下载' : '已暂停，当前分片会保留');
+  } catch (err) {
+    toast(err.message, { kind: 'err' });
+  }
+}
+
+async function cancelToolJob(id) {
+  try {
+    await api(`/api/jobs/${id}/cancel`, { method: 'POST', body: {} });
+    toast('已取消下载，临时文件已清理');
+  } catch (err) {
+    toast(err.message, { kind: 'err' });
+  }
+}
+
+
 export function render() {
   return body();
 }
@@ -186,10 +258,13 @@ export async function mount(host) {
   cleanup?.();
   host.addEventListener('click', onClick);
   cleanup = () => host.removeEventListener('click', onClick);
+  jobsOff = on('jobs', () => { if (data) paint(); });
   await load();
   return () => {
     cleanup?.();
+    jobsOff?.();
     cleanup = null;
+    jobsOff = null;
   };
 }
 
@@ -202,6 +277,9 @@ function onClick(event) {
   else if (act === 'tool-folder') openPath(target.dataset.path);
   else if (act === 'tool-repo') openExternal(target.dataset.url);
   else if (act === 'tools-refresh') load();
+  else if (act === 'tool-download') downloadTool(target.dataset.key);
+  else if (act === 'tool-pause') toggleToolJob(target.dataset.id, target.dataset.paused === '1');
+  else if (act === 'tool-cancel') cancelToolJob(target.dataset.id);
   else if (act === 'scan-pick') pickScan();
   else if (act === 'scan-copy' && scan) navigator.clipboard?.writeText(scan.folder).then(() => toast('已复制目录路径'));
   else if (act === 'scan-open' && scan) openPath(scan.folder);

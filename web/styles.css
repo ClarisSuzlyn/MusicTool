@@ -835,3 +835,6 @@ input[type="range"]::-webkit-slider-thumb { appearance: none; width: 15px; heigh
 .run-model-status:empty { display:none; }
 .run-model-status .danger-text { color:var(--rose); border-color:color-mix(in srgb, var(--rose) 0.35, transparent); }
 .run-model-status .danger-text:hover { background:color-mix(in srgb, var(--rose) 0.12, transparent); }
+.tool-progress { margin-top: 10px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0,0,0,.10); }
+:root[data-theme="light"] .tool-progress { background: rgba(255,255,255,.55); }
+.tool-progress .progress-line { height: 5px; }

@@ -10,13 +10,14 @@ import copy
 import hashlib
 import json
 import os
+import sys
 import threading
 from pathlib import Path
 from typing import Any
 
 APP_NAME = "MusicTool"
 APP_VERSION = "3.0.0"
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(sys._MEIPASS) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
 WEB_DIR = BASE_DIR / "web"
 TOOLS_DIR = BASE_DIR / "tools"
 LEGACY_DIR = BASE_DIR / "legacy"
@@ -31,6 +32,13 @@ def app_home() -> Path:
         home = Path(base) / APP_NAME if base else Path.home() / ".musictool"
     home.mkdir(parents=True, exist_ok=True)
     return home
+
+
+def user_tools_dir() -> Path:
+    """Writable tools directory for downloaded upstream binaries."""
+    path = app_home() / "tools"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
 
 
 def settings_path() -> Path:
