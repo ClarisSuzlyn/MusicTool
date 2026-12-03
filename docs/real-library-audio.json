@@ -1,0 +1,465 @@
+{
+  "mode": "standard",
+  "model": "small",
+  "device": "cuda",
+  "sample_size": 22,
+  "correct": 18,
+  "accuracy": 0.8181818181818182,
+  "job": {
+    "elapsed": 482.2,
+    "processed": 22
+  },
+  "by_language": {
+    "zh": {
+      "total": 4,
+      "correct": 3,
+      "got": {
+        "instrumental": 1,
+        "zh": 3
+      }
+    },
+    "other": {
+      "total": 3,
+      "correct": 2,
+      "got": {
+        "other": 2,
+        "unknown": 1
+      }
+    },
+    "ja": {
+      "total": 4,
+      "correct": 3,
+      "got": {
+        "ja": 3,
+        "en": 1
+      }
+    },
+    "instrumental": {
+      "total": 4,
+      "correct": 3,
+      "got": {
+        "instrumental": 3,
+        "ja": 1
+      }
+    },
+    "en": {
+      "total": 4,
+      "correct": 4,
+      "got": {
+        "en": 4
+      }
+    },
+    "ko": {
+      "total": 3,
+      "correct": 3,
+      "got": {
+        "ko": 3
+      }
+    }
+  },
+  "rows": [
+    {
+      "expected": "zh",
+      "got": "instrumental",
+      "confidence": 0.68,
+      "instrumental_score": 0.68,
+      "source": "audio",
+      "title": "Cinderella-灰姑娘 (填词作品翻唱)",
+      "artist": "泠鸢yousa",
+      "path": "P:\\音乐测试\\正确分类文件\\中文歌曲\\Cinderella-灰姑娘 (填词作品翻唱) - 泠鸢yousa.mp3",
+      "reasons": [
+        "音频证据显示为纯音乐/伴奏",
+        "文件名含汉字 11 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 中文：平均置信度 99%，窗口一致度 83%，领先 89%",
+        "人声窗口占比 6%",
+        "纯音乐评分 0.68（阈值 0.55）",
+        "判定为纯音乐"
+      ]
+    },
+    {
+      "expected": "zh",
+      "got": "zh",
+      "confidence": 0.9964,
+      "instrumental_score": 0.2496,
+      "source": "audio",
+      "title": "千灯愿",
+      "artist": "Ace组合",
+      "path": "P:\\音乐测试\\正确分类文件\\中文歌曲\\千灯愿 - Ace组合.flac",
+      "reasons": [
+        "文件名含汉字 5 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 中文：平均置信度 100%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 17%",
+        "纯音乐评分 0.25（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "zh",
+      "got": "zh",
+      "confidence": 0.8481,
+      "instrumental_score": 0.1805,
+      "source": "audio",
+      "title": "斗龙战士",
+      "artist": "萧全",
+      "path": "P:\\音乐测试\\正确分类文件\\中文歌曲\\斗龙战士 - 萧全.mp3",
+      "reasons": [
+        "文件名含汉字 6 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 中文：平均置信度 92%，窗口一致度 83%，领先 83%",
+        "人声窗口占比 51%",
+        "纯音乐评分 0.18（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "zh",
+      "got": "zh",
+      "confidence": 0.9005,
+      "instrumental_score": 0.2122,
+      "source": "audio",
+      "title": "神女劈观·唤情 Devastation and Redemption",
+      "artist": "HOYO-MiX",
+      "path": "P:\\音乐测试\\正确分类文件\\中文歌曲\\神女劈观·唤情 Devastation and Redemption - HOYO-MiX.flac",
+      "reasons": [
+        "文件名含汉字 6 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 中文：平均置信度 90%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 29%",
+        "纯音乐评分 0.21（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "other",
+      "got": "other",
+      "confidence": 0.8167,
+      "instrumental_score": 0.0936,
+      "source": "audio",
+      "title": "Body Shaming",
+      "artist": "DJ AM",
+      "path": "P:\\音乐测试\\正确分类文件\\其他歌曲\\Body Shaming (AM Remix) - CHOCO、DJ AM、Bùi Công Nam.flac",
+      "reasons": [
+        "文件名仅为拉丁字母，暂判英语",
+        "预判：英语",
+        "采样 6 个窗口，有效语种窗口 4 个",
+        "主语种 其他语种：平均置信度 92%，窗口一致度 75%，领先 51%",
+        "人声窗口占比 85%",
+        "忽略 2 个黑名单低置信窗口",
+        "纯音乐评分 0.09（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "other",
+      "got": "unknown",
+      "confidence": 0.3272,
+      "instrumental_score": 0.2966,
+      "source": "audio",
+      "title": "新月的摇篮曲（其一）：伴月同眠 (Lullaby of the New Moon (I): Somnias a Luna)",
+      "artist": "HOYO-MiX",
+      "path": "P:\\音乐测试\\正确分类文件\\其他歌曲\\新月的摇篮曲（其一）：伴月同眠 (Lullaby of the New Moon (I)# Somnias a Luna) - HOYO-MiX.flac",
+      "reasons": [
+        "文件名含汉字 12 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 4 个",
+        "主语种 其他语种：平均置信度 37%，窗口一致度 75%，领先 72%",
+        "人声窗口占比 84%",
+        "忽略 2 个黑名单低置信窗口",
+        "纯音乐评分 0.30（阈值 0.55）",
+        "非主体语种置信度不足 60%，标记为未识别",
+        "语言置信度低于阈值 50%，建议人工复核"
+      ]
+    },
+    {
+      "expected": "other",
+      "got": "other",
+      "confidence": 0.8694,
+      "instrumental_score": 0.0567,
+      "source": "audio",
+      "title": "Dehors (外面)(Single Version)",
+      "artist": "Jordann",
+      "path": "P:\\音乐测试\\正确分类文件\\其他歌曲\\Dehors (外面)(Single Version) - Jordann.flac",
+      "reasons": [
+        "文件名含汉字 2 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 其他语种：平均置信度 87%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 81%",
+        "纯音乐评分 0.06（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "ja",
+      "got": "ja",
+      "confidence": 0.9578,
+      "instrumental_score": 0.0,
+      "source": "audio",
+      "title": "(1+1)",
+      "artist": "相対性理論",
+      "path": "P:\\音乐测试\\正确分类文件\\日语歌曲\\批次1\\(1+1) - 相対性理論.mp3",
+      "reasons": [
+        "文件名含汉字 5 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 日语：平均置信度 96%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 100%",
+        "纯音乐评分 0.00（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "ja",
+      "got": "en",
+      "confidence": 0.582,
+      "instrumental_score": 0.2774,
+      "source": "audio",
+      "title": "sh0ut",
+      "artist": "SawanoHiroyuki[nZk]",
+      "path": "P:\\音乐测试\\正确分类文件\\日语歌曲\\批次1\\sh0ut - SawanoHiroyuki[nZk]、Tielle、R!N#Gemie.flac",
+      "reasons": [
+        "文件名仅为拉丁字母，暂判英语",
+        "预判：英语",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 英语：平均置信度 75%，窗口一致度 50%，领先 1%",
+        "人声窗口占比 54%",
+        "纯音乐评分 0.28（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "ja",
+      "got": "ja",
+      "confidence": 0.94,
+      "instrumental_score": 0.06000000000000005,
+      "source": "name",
+      "title": "フロントメモリー (前置存储器)",
+      "artist": "鈴木瑛美子、亀田誠治",
+      "path": "P:\\音乐测试\\正确分类文件\\日语歌曲\\批次1\\フロントメモリー (前置存储器) - 鈴木瑛美子、亀田誠治.flac",
+      "reasons": [
+        "文件名含假名 8 个",
+        "预判：日语"
+      ]
+    },
+    {
+      "expected": "ja",
+      "got": "ja",
+      "confidence": 0.9666,
+      "instrumental_score": 0.0,
+      "source": "audio",
+      "title": "指切り (起誓)",
+      "artist": "misha",
+      "path": "P:\\音乐测试\\正确分类文件\\日语歌曲\\批次1\\指切り (起誓) - misha.mp3",
+      "reasons": [
+        "文件名含假名 1 个",
+        "预判：日语",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 日语：平均置信度 97%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 100%",
+        "纯音乐评分 0.00（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "instrumental",
+      "got": "instrumental",
+      "confidence": 1.0,
+      "instrumental_score": 1.0,
+      "source": "audio",
+      "title": "A Little Story",
+      "artist": "Valentin",
+      "path": "P:\\音乐测试\\正确分类文件\\纯音乐\\A Little Story (小故事) - Valentin_kgg-dec.flac",
+      "reasons": [
+        "音频证据显示为纯音乐/伴奏",
+        "文件名仅为拉丁字母，暂判英语",
+        "预判：英语",
+        "采样 6 个窗口，有效语种窗口 0 个",
+        "人声窗口占比 0%",
+        "忽略 6 个黑名单低置信窗口",
+        "纯音乐评分 1.00（阈值 0.55）",
+        "判定为纯音乐"
+      ]
+    },
+    {
+      "expected": "instrumental",
+      "got": "instrumental",
+      "confidence": 0.68,
+      "instrumental_score": 0.68,
+      "source": "audio",
+      "title": "Main theme",
+      "artist": "Mili",
+      "path": "P:\\音乐测试\\正确分类文件\\纯音乐\\Main theme - Mili.mp3",
+      "reasons": [
+        "音频证据显示为纯音乐/伴奏",
+        "文件名仅为拉丁字母，暂判英语",
+        "预判：英语",
+        "采样 6 个窗口，有效语种窗口 2 个",
+        "主语种 英语：平均置信度 28%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 0%",
+        "忽略 4 个黑名单低置信窗口",
+        "纯音乐评分 0.68（阈值 0.55）",
+        "判定为纯音乐"
+      ]
+    },
+    {
+      "expected": "instrumental",
+      "got": "instrumental",
+      "confidence": 1.0,
+      "instrumental_score": 1.0,
+      "source": "audio",
+      "title": "Windy Hill (风之谷)",
+      "artist": "羽肿",
+      "path": "P:\\音乐测试\\正确分类文件\\纯音乐\\Windy Hill (风之谷) - 羽肿.flac",
+      "reasons": [
+        "音频证据显示为纯音乐/伴奏",
+        "文件名含汉字 5 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 0 个",
+        "人声窗口占比 0%",
+        "忽略 6 个黑名单低置信窗口",
+        "纯音乐评分 1.00（阈值 0.55）",
+        "判定为纯音乐"
+      ]
+    },
+    {
+      "expected": "instrumental",
+      "got": "ja",
+      "confidence": 0.6474,
+      "instrumental_score": 0.3397,
+      "source": "audio",
+      "title": "小猫坏事做尽 (审判时刻BGM)",
+      "artist": "Love.",
+      "path": "P:\\音乐测试\\正确分类文件\\纯音乐\\小猫坏事做尽 (审判时刻BGM) - Love..flac",
+      "reasons": [
+        "文件名含汉字 10 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 2 个",
+        "主语种 日语：平均置信度 84%，窗口一致度 50%，领先 22%",
+        "人声窗口占比 22%",
+        "忽略 4 个黑名单低置信窗口",
+        "纯音乐评分 0.34（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "en",
+      "got": "en",
+      "confidence": 0.9391,
+      "instrumental_score": 0.2007,
+      "source": "audio",
+      "title": "07 Britney (Explicit)",
+      "artist": "Chelsea Collins",
+      "path": "P:\\音乐测试\\正确分类文件\\英语歌曲\\07 Britney (Explicit) - Chelsea Collins.flac",
+      "reasons": [
+        "文件名仅为拉丁字母，暂判英语",
+        "预判：英语",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 英语：平均置信度 94%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 33%",
+        "纯音乐评分 0.20（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "en",
+      "got": "en",
+      "confidence": 0.9807,
+      "instrumental_score": 0.0,
+      "source": "audio",
+      "title": "Fast (Explicit)",
+      "artist": "Juice WRLD",
+      "path": "P:\\音乐测试\\正确分类文件\\英语歌曲\\Fast (Explicit) - Juice WRLD.flac",
+      "reasons": [
+        "文件名仅为拉丁字母，暂判英语",
+        "预判：英语",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 英语：平均置信度 98%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 100%",
+        "纯音乐评分 0.00（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "en",
+      "got": "en",
+      "confidence": 0.7869,
+      "instrumental_score": 0.0861,
+      "source": "audio",
+      "title": "Lucky",
+      "artist": "Lenka",
+      "path": "P:\\音乐测试\\正确分类文件\\英语歌曲\\Lucky - Lenka.flac",
+      "reasons": [
+        "文件名仅为拉丁字母，暂判英语",
+        "预判：英语",
+        "采样 6 个窗口，有效语种窗口 3 个",
+        "主语种 英语：平均置信度 79%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 80%",
+        "忽略 3 个黑名单低置信窗口",
+        "纯音乐评分 0.09（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "en",
+      "got": "en",
+      "confidence": 0.7098,
+      "instrumental_score": 0.2577,
+      "source": "audio",
+      "title": "The Reluctant Heroes <Vocal: mpi>",
+      "artist": "mpi、澤野弘之",
+      "path": "P:\\音乐测试\\正确分类文件\\英语歌曲\\The Reluctant Heroes #Vocal# mpi# - mpi、澤野弘之.flac",
+      "reasons": [
+        "文件名含汉字 4 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 英语：平均置信度 71%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 33%",
+        "纯音乐评分 0.26（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "ko",
+      "got": "ko",
+      "confidence": 0.95,
+      "instrumental_score": 0.050000000000000044,
+      "source": "name",
+      "title": "BBIBBI (삐삐)",
+      "artist": "winewinewine",
+      "path": "P:\\音乐测试\\正确分类文件\\韩语歌曲\\BBIBBI (삐삐) - winewinewine.flac",
+      "reasons": [
+        "文件名含谚文 2 个",
+        "预判：韩语"
+      ]
+    },
+    {
+      "expected": "ko",
+      "got": "ko",
+      "confidence": 0.9785,
+      "instrumental_score": 0.0471,
+      "source": "audio",
+      "title": "EASY",
+      "artist": "BEAST",
+      "path": "P:\\音乐测试\\正确分类文件\\韩语歌曲\\EASY - BEAST.flac",
+      "reasons": [
+        "文件名仅为拉丁字母，暂判英语",
+        "预判：英语",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 韩语：平均置信度 98%，窗口一致度 100%，领先 100%",
+        "人声窗口占比 84%",
+        "纯音乐评分 0.05（阈值 0.55）"
+      ]
+    },
+    {
+      "expected": "ko",
+      "got": "ko",
+      "confidence": 0.9051,
+      "instrumental_score": 0.1134,
+      "source": "audio",
+      "title": "You (=I)",
+      "artist": "脸红的思春期",
+      "path": "P:\\音乐测试\\正确分类文件\\韩语歌曲\\You (=I) - 脸红的思春期.flac",
+      "reasons": [
+        "文件名含汉字 6 个，需听音确认",
+        "预判：中文",
+        "采样 6 个窗口，有效语种窗口 6 个",
+        "主语种 韩语：平均置信度 98%，窗口一致度 83%，领先 85%",
+        "人声窗口占比 73%",
+        "纯音乐评分 0.11（阈值 0.55）"
+      ]
+    }
+  ]
+}

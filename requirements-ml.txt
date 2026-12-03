@@ -1,0 +1,16 @@
+# Optional speech/audio analysis dependencies.
+#
+# CPU / first run:
+#   pip install -r requirements-ml.txt
+#
+# NVIDIA GPU (tested on GTX 1660 Ti, driver 610.88, cu124):
+#   pip install torch==2.6.0 torchaudio==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+#   pip install -r requirements-ml.txt
+#
+# openai-whisper: simplest, works with the `small` / `base` models.
+openai-whisper>=20231117
+#
+# faster-whisper: optional alternative backend (usually faster on GPU, smaller
+# download). The app auto-detects it when openai-whisper is absent, or when
+# model.backend is set to faster-whisper.
+# faster-whisper>=1.0.3

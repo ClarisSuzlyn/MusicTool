@@ -1,0 +1,39 @@
+# Python / tooling
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.idea/
+.vscode/
+*.spec
+build/
+dist/
+
+# Runtime data (created under %APPDATA%\MusicTool, never committed)
+*.db
+*.db-wal
+*.db-shm
+models/
+reports/
+playlists/
+logs/
+*.log
+docs/.*/
+docs/.*.py
+docs/*.log
+
+# Old project archive, bundled binaries and local test media
+legacy/
+tools/
+MusicTool_Backup/
+docs/ui-audio/
+*.zip
+*.7z
+*.pt
+*.bin
+*.safetensors
+
+# OS noise
+Thumbs.db
+desktop.ini
+~$*
